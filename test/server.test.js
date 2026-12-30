@@ -143,3 +143,17 @@ test('word: persist chosen tiles and export a round',async()=>{
   const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));
   assert.ok(info.video.height===720 && info.audio);
 });
+
+test('gallery grid exports a 4K JPEG from question images',async()=>{
+  const p=(await call('POST','/api/projects',{template:'guess'})).body;
+  p.thumb.template=5;
+  p.thumb.slots[1]=p.questions[2].image;
+  const url='/api/projects/'+p.id;
+  assert.equal((await call('PUT',url,p)).status,200);
+  const response=await call('POST',url+'/thumbnail',{});
+  assert.equal(response.status,200);
+  const jpg=path.join(dir,'projects',p.id,'output',response.body.name);
+  const {video}=await probe(jpg);
+  assert.deepEqual([video.width,video.height],[3840,2160]);
+  assert.ok((await fs.stat(jpg)).size<2e6);
+});

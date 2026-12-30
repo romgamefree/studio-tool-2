@@ -1,3 +1,4 @@
+import { layouts, gridDefaults, gridIcons, gridLimits } from './thumbnail.js';
 import { progressDefaults, progressStyles, markers } from './progress.js';
 import { parseAvoid, avoidSamples } from './templates/avoid.js';
 import { parseGuess, guessDefaults, guessFields, clueSlots, validPositions } from './templates/guess.js';
@@ -10,7 +11,7 @@ export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 4;
 export const MAX_QUESTIONS = 500;
 export const LETTERS = 'ABCD';
-export const THUMB_TEMPLATES = ['Thử thách', 'Câu hỏi mẫu', 'Dấu hỏi lớn'];
+export const THUMB_TEMPLATES = ['Thử thách', 'Câu hỏi mẫu', 'Dấu hỏi lớn', ...Array.from({length:6},(_,i)=>layouts[i+3]?.name??null)];
 
 let seq = 0;
 export const uid = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -46,7 +47,7 @@ const classicProject = (name = 'Video đố vui') => ({
     footer: 'Bình luận số câu đúng của bạn!', say: 'Bạn trả lời đúng được mấy câu? Hãy bình luận điểm số của bạn nhé!',
   },
   outro: { on: true, title: 'XEM TIẾP NHÉ!', button: 'ĐĂNG KÝ', say: 'Đừng quên đăng ký kênh, và xem tiếp video khác nhé. Hẹn gặp lại bạn!', seconds: 12 },
-  thumb: { template: 0, line1: 'BẠN ĐÚNG', line2: 'MẤY CÂU?', badge: '{s} GIÂY / CÂU', hue: 190, question: 0, image: null },
+  thumb: { template: 0, line1: 'BẠN ĐÚNG', line2: 'MẤY CÂU?', badge: '{s} GIÂY / CÂU', hue: 190, question: 0, image: null, grid:{...gridDefaults}, slots:Array(28).fill(null), labels:['',''], join:'HOẶC', odd:13 },
   questions: SAMPLES.map(([text, options, answer, say]) => newQuestion({ text, options, answer, say })),
 });
 
@@ -107,6 +108,14 @@ export function normalizeProject(raw) {
   const bar=obj(r.progress), defaults=d.progress;
   const color=(key)=>typeof bar[key]==='string' && /^#[0-9a-f]{6}$/i.test(bar[key]) ? bar[key] : defaults[key];
   const ch = obj(r.channel), vo = obj(r.voice), ti = obj(r.timing), me = obj(r.media), i = obj(r.intro), k = obj(r.rank), o = obj(r.outro), th = obj(r.thumb);
+  // Merge old odd-one-out and speaker thumbnails without changing saved IDs 7 and 8.
+  const oldTemplate=Math.round(num(th.template,0,THUMB_TEMPLATES.length-1,0));
+  const g=obj(th.grid), legacyOdd=oldTemplate===4, legacySound=oldTemplate===6;
+  const cols=Math.round(num(g.cols,1,gridLimits.cols,legacyOdd?8:legacySound?4:7));
+  const rows=Math.round(num(g.rows,1,gridLimits.rows,legacyOdd?3:legacySound?2:4));
+  const grid={cols,rows,findOdd:legacyOdd||bool(g.findOdd,false),cover:legacySound||bool(g.cover,false),
+    icon:legacySound?'speaker':typeof g.icon==='string'&&Object.hasOwn(gridIcons,g.icon)?g.icon:'none',
+    symbol:str(g.symbol,8,gridDefaults.symbol),iconImage:image(g.iconImage)};
   const list = (v, def, n, max) => Array.from({ length: n }, (_, j) => str(Array.isArray(v) ? v[j] : undefined, max, Array.isArray(v) ? '' : def[j]));
   const bg = obj(me.background), tr = obj(me.transition), mu = obj(me.music);
   const questions = (Array.isArray(r.questions) ? r.questions : []).slice(0, MAX_QUESTIONS).map(q0 => {
@@ -170,7 +179,9 @@ export function normalizeProject(raw) {
     rank: { on: bool(k.on, true), title: str(k.title, 60, d.rank.title), tiers: list(k.tiers, d.rank.tiers, 3, 40), footer: str(k.footer, 80, d.rank.footer), say: str(k.say, 400, d.rank.say) },
     outro: { on: bool(o.on, true), title: str(o.title, 60, d.outro.title), button: str(o.button, 24, d.outro.button), say: str(o.say, 400, d.outro.say), seconds: num(o.seconds, 5, 20, d.outro.seconds) },
     thumb: {
-      template: Math.round(num(th.template, 0, THUMB_TEMPLATES.length - 1, 0)), line1: str(th.line1, 40, d.thumb.line1), line2: str(th.line2, 40, d.thumb.line2), badge: str(th.badge, 40, d.thumb.badge),
+      template: legacyOdd||legacySound?5:oldTemplate, grid, line1: str(th.line1, 40, d.thumb.line1), line2: str(th.line2, 40, d.thumb.line2), badge: str(th.badge, 40, d.thumb.badge),
+      slots:Array.from({length:Math.max(28,Math.min(gridLimits.cols*gridLimits.rows,Array.isArray(th.slots)?th.slots.length:0))},(_,j)=>image(th.slots?.[j])), labels:list(th.labels,d.thumb.labels,2,40),
+      join:str(th.join,10,'HOẶC'), odd:Math.round(num(th.odd,1,cols*rows,Math.min(13,cols*rows))),
       hue: Math.round(num(th.hue, 0, 359, d.thumb.hue)), question: Math.round(num(th.question, 0, 499, 0)), image: image(th.image),
     },
     questions,

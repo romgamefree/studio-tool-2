@@ -125,7 +125,12 @@ async function prune(cache, keep) { for (const f of await fs.readdir(cache)) if 
 export async function renderThumb(project, file) {
   GlobalFonts.registerFromPath(path.join(ROOT, 'assets/fonts/BeVietnamPro-Black.ttf'), 'BV');
   const p = thumbInput(project), { background } = await projectMedia(project), images = {};
-  if (p.images.main) images.main = await loadImage(path.join(projectDir(project.id), 'assets', p.images.main.file));
+  const loaded=new Map();
+  for(const [key,ref] of Object.entries(p.images)){
+    if(!ref) continue;
+    if(!loaded.has(ref.file)) loaded.set(ref.file,await loadImage(path.join(projectDir(project.id),'assets',ref.file)));
+    images[key]=loaded.get(ref.file);
+  }
   const mixer = hueMatrix(p.hue, 1.2).flatMap((row, i) => row.map((v, j) => `${'rgb'[i]}${'rgb'[j]}=${v}`)).join(':');
   const bg = await loadImage(await ffmpeg(['-i', path.join(background, 'still.jpg'), '-vf', `format=gbrp,colorchannelmixer=${mixer}`, '-frames:v', 1, '-c:v', 'png', '-f', 'image2pipe', '-']));
   const c = createCanvas(TW * 3, TH * 3), x = c.getContext('2d'); x.scale(3, 3); x.drawImage(bg, 0, 0, TW, TH); drawThumb(x, p, images);

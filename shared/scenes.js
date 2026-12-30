@@ -1,5 +1,6 @@
 // Timeline and drawing of every scene. The browser preview and the renderer both run this
 // file, so what you see in the editor is what ends up in the MP4. Canvas 2D only.
+import { drawGallery, galleryInput, layouts } from './thumbnail.js';
 import { drawProgress } from './progress.js';
 import { avoidScene } from './templates/avoid.js';
 import { guessScene, clueSlots } from './templates/guess.js';
@@ -103,7 +104,7 @@ function kit(x) {
     const size = Math.min(74, 100 * max / best.w);
     best.l.forEach((l, i) => txt(l, X, 108 + size * 1.22 * i + dy, size, { lw: size * .18 }));
   };
-  const k = { rr, disc, txt, at, pill, option, picture, frame, gradient, badge, bulb, headline };
+  const k = { rr, disc, txt, width, at, pill, option, picture, frame, gradient, badge, bulb, headline };
   kits.set(x, k);
   return k;
 }
@@ -264,10 +265,14 @@ export const TW = 1280, TH = 720;
 
 export function thumbInput(p) {
   const t = p.thumb;
+  if(layouts[t.template]) return {
+    template:t.template,line1:fill(t.line1,p),line2:fill(t.line2,p),hue:t.hue,...galleryInput(p,clueSlots)
+  };
   return { template: t.template, line1: fill(t.line1, p), line2: fill(t.line2, p), badge: fill(t.badge, p), hue: t.hue, popular: !!p.board, options: p.questions[t.question]?.options.map(flat).filter(Boolean).slice(0,4) ?? [], images: { main: t.image ?? (p.avoid ? p.questions[t.question]?.answerImage ?? null : p.guess ? p.questions[t.question]?.image ?? null : null) } };
 }
 
 export function drawThumb(x, p, im = {}) {
+  if(layouts[p.template]) return drawGallery(x,p,im,kit(x));
   const { txt, at, disc, pill, option, picture, bulb } = kit(x), pic = im.main;
   const g = x.createRadialGradient(640, 360, 250, 640, 360, 800); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,0,50,.45)'); x.fillStyle = g; x.fillRect(0, 0, TW, TH);
   const hero = (X, Y, w, h, scale, thinking) => (pic ? at(X, Y, 1, .03, () => picture(pic, p.images.main?.cutout, w, h)) : bulb(X, Y, scale, .6, thinking));

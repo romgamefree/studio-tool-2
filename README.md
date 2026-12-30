@@ -34,6 +34,12 @@ cau_hoi;dap_an;loi_doc_cau_hoi;loi_doc_dap_an
 Đi biển hay leo núi?;Leo núi;;Mình chọn leo núi!
 ```
 
+### Thumbnail nhiều ảnh
+
+Mở **Thumbnail** và chọn **Ba hình**, **Lưới ảnh**, **Hai lựa chọn** hoặc **Ghép hai hình**. Hai phần tiêu đề nằm trên cùng một hàng, chữ trắng và vàng. Chọn câu bắt đầu để tự lấy ảnh liên tiếp (lặp lại khi thiếu). Bấm một ô để thay ảnh riêng hoặc **Gắn nhiều ảnh** theo thứ tự tên tệp từ ô 1. Các bố cục dùng chung danh sách ảnh riêng, không đổi ảnh câu hỏi.
+
+Trong **Lưới ảnh**, chọn 1–10 cột và 1–8 hàng, giữ trọn ảnh hoặc cắt phủ kín từng ô. Chọn biểu tượng ở góc mỗi ô: không dùng, loa, dấu hỏi, số thứ tự, chữ tùy chọn hoặc ảnh tải lên. Bật **Tìm hình khác biệt** để dùng 2 ảnh và chọn vị trí khác biệt; khi thiếu ảnh sẽ dùng mặt cười. Mẫu hai lựa chọn có thể sửa nhãn trái, phải và chữ giữa. Kiểm tra bản xem trước rồi bấm **Xuất ảnh 4K** để tải JPG.
+
 ### Đoán ô chữ
 
 Mỗi câu dùng 1–4 hình và luôn hiện các ô chữ. Trong **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT → Chữ cái mở sẵn**, chọn giảm dần theo độ khó (3, 2, 1, 0), cố định 1–4 chữ hoặc ẩn hết. Dán CSV do ChatGPT trả về, sau đó gắn ảnh như mẫu Đoán qua hình ảnh. Bấm từng chữ trong câu để thay đổi gợi ý. Các ô còn lại mở khi hết giờ.

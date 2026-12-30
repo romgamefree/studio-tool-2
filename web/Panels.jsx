@@ -1,6 +1,7 @@
 // Forms on the right-hand side: one per kind of scene, plus thumbnail and general settings.
 import { useEffect, useId, useRef, useState } from 'react';
 import { progressStyles, markers, progressDefaults } from '../shared/progress.js';
+import { layouts, galleryInput, gridIcons, gridLimits, slotCount } from '../shared/thumbnail.js';
 import { levels, clueSlots, tileLetters, validPositions } from '../shared/templates/guess.js';
 import { LETTERS, MAX_OPTIONS, MIN_OPTIONS, pickVoice, THUMB_TEMPLATES } from '../shared/model.js';
 import { api, assetUrl, backgroundUrl, uploadImage } from './api.js';
@@ -142,8 +143,8 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
 export function IntroPanel({ project, set }) {
   const v = project.intro;
   return (<><header><h2>Intro</h2></header>
-    <Text label="Dòng chữ trên" max={40} value={v.line1} onChange={s => set(['intro', 'line1'], s)} />
-    <Text label="Dòng chữ dưới" max={40} value={v.line2} onChange={s => set(['intro', 'line2'], s)} />
+    <Text label={layout?"Tiêu đề · chữ trắng":"Dòng chữ trên"} max={40} value={v.line1} onChange={s => set(['intro', 'line1'], s)} />
+    <Text label={layout?"Tiêu đề · chữ vàng":"Dòng chữ dưới"} max={40} value={v.line2} onChange={s => set(['intro', 'line2'], s)} />
     {v.pills.map((s, i) => <Text key={i} label={`Nhãn luật chơi ${i + 1}`} max={40} value={s} onChange={t => set(['intro', 'pills', i], t)} hint={i === 2 ? 'Để trống nhãn nào thì nhãn đó không hiện. {n} là số câu, {s} là số giây.' : undefined} />)}
     <Text label="Lời chào" rows={2} max={400} value={v.say1} onChange={s => set(['intro', 'say1'], s)} />
     <Text label="Lời đọc luật chơi" rows={3} max={400} value={v.say2} onChange={s => set(['intro', 'say2'], s)} /></>);
@@ -166,18 +167,88 @@ export function OutroPanel({ project, set }) {
     <p className="hint">Sau khi đăng, vào YouTube Studio gắn video gợi ý và nút đăng ký trùng lên các khung. YouTube cho phép trong 5–20 giây cuối.</p></>);
 }
 
+function ThumbnailGrid({project,set,notify,resetSlot}){
+  const {grid,odd}=project.thumb;
+  const update=(key,value)=>set(['thumb','grid',key],value);
+  function resize(key,n){
+    const next={...grid,[key]:n};
+    update(key,n);
+    set(['thumb','odd'],Math.min(odd,next.cols*next.rows));
+    resetSlot();
+  }
+  return <>
+    <div className="pair">
+      {['cols','rows'].map(key=><label className="field" key={key}>{key==='cols'?'Số cột':'Số hàng'}
+        <select value={grid[key]} onChange={e=>resize(key,+e.target.value)}>
+          {Array.from({length:gridLimits[key]},(_,i)=><option key={i} value={i+1} disabled={grid.findOdd && i===0 && grid[key==='cols'?'rows':'cols']===1}>{i+1}</option>)}
+        </select>
+      </label>)}
+    </div>
+    <Toggle label="Tìm hình khác biệt" value={grid.findOdd} onChange={on=>{
+      if(on && grid.cols*grid.rows===1) resize('cols',2);
+      update('findOdd',on); resetSlot();
+    }}/>
+    {grid.findOdd?<Range label="Vị trí hình khác" min={1} max={grid.cols*grid.rows} value={odd} onChange={n=>set(['thumb','odd'],n)} show={n=>'Ô '+n}/>:
+      <Toggle label="Cắt ảnh phủ kín ô" value={grid.cover} onChange={on=>update('cover',on)}/>}
+    <label className="field">Biểu tượng mỗi ô<select value={grid.icon} onChange={e=>update('icon',e.target.value)}>
+      {Object.entries(gridIcons).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+    </select></label>
+    {grid.icon==='text' && <Text label="Ký tự hoặc chữ ngắn" value={grid.symbol} max={8} onChange={v=>update('symbol',v)}/>}
+    {grid.icon==='image' && <ImageField project={project} label="Ảnh biểu tượng" value={grid.iconImage} onChange={v=>update('iconImage',v)} notify={notify}/>}
+  </>;
+}
+
 export function ThumbPanel({ project, set, notify, flush }) {
+  const [slot,setSlot]=useState(0);
+  const layout=layouts[project.thumb.template];
   const v = project.thumb, [busy, setBusy] = useState(false), [file, setFile] = useState(null);
+  const slots=layout?slotCount(v):0;
+  const gallery=layout?galleryInput(project,clueSlots):null;
+  async function uploadSet(event){
+    const files=Array.from(event.target.files).sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
+    event.target.value='';
+    if(!files.length || busy) return;
+    setBusy(true);
+    try {
+      const selected=files.slice(0,slots);
+      for(const [i,file] of selected.entries()){
+        const ref=await uploadImage(project.id,'image',file);
+        set(['thumb','slots',i],ref);
+      }
+      notify('Đã gắn '+selected.length+' ảnh theo tên tệp.'+(files.length>selected.length?' Đã bỏ qua ảnh vượt số ô.':''));
+      setSlot(0);
+    }catch(e){notify(e.message,'error');}
+    finally{setBusy(false);}
+  }
   const save = async () => { setBusy(true); try { await flush(); setFile(await api.thumbnail(project.id)); } catch (e) { notify(e.message, 'error'); } setBusy(false); };
   return (<><header><h2>Thumbnail</h2></header>
-    <div className="segments" role="radiogroup" aria-label="Kiểu thumbnail">{THUMB_TEMPLATES.map((l, i) => (project.guess || project.avoid) && i!==2 ? null : <button key={l} role="radio" aria-checked={v.template === i} onClick={() => set(['thumb', 'template'], i)}>{l}</button>)}</div>
-    <Text label="Dòng chữ trên" max={40} value={v.line1} onChange={s => set(['thumb', 'line1'], s)} />
-    <Text label="Dòng chữ dưới" max={40} value={v.line2} onChange={s => set(['thumb', 'line2'], s)} />
+    <div className="segments thumbStyles" role="radiogroup" aria-label="Kiểu thumbnail">{THUMB_TEMPLATES.map((l, i) => !l || ((project.guess || project.avoid) && i<2) ? null : <button key={l} role="radio" aria-checked={v.template === i} onClick={() => {setSlot(0);set(['thumb', 'template'], i);}}>{l}</button>)}</div>
+    <Text label={layout?"Tiêu đề · chữ trắng":"Dòng chữ trên"} max={40} value={v.line1} onChange={s => set(['thumb', 'line1'], s)} />
+    <Text label={layout?"Tiêu đề · chữ vàng":"Dòng chữ dưới"} max={40} value={v.line2} onChange={s => set(['thumb', 'line2'], s)} />
     {v.template === 2 && <Text label="Nhãn nhỏ" max={40} value={v.badge} onChange={s => set(['thumb', 'badge'], s)} />}
-    {(v.template === 1 || project.guess || project.avoid) && <div className="field"><label htmlFor="tq">{project.guess || project.avoid ? "Lấy ảnh từ" : "Lấy đáp án từ"}</label><select id="tq" value={v.question} onChange={e => set(['thumb', 'question'], +e.target.value)}>{project.questions.map((q, i) => <option key={q.id} value={i}>{i + 1}. {q.text || 'Chưa có câu hỏi'}</option>)}</select></div>}
-    <Range label="Màu nền" min={0} max={359} value={v.hue} onChange={n => set(['thumb', 'hue'], n)} show={() => ''} />
-    <ImageField project={project} label="Hình chính" value={v.image} onChange={a => set(['thumb', 'image'], a)} notify={notify} empty={project.guess || project.avoid?"Để trống để dùng ảnh câu đã chọn":"Để trống thì dùng nhân vật bóng đèn"} />
-    <button onClick={save} disabled={busy}>{busy ? 'Đang xuất…' : 'Xuất ảnh 4K'}</button>
+    {((layout || v.template === 1 || project.guess || project.avoid) && project.questions.length>0) && <div className="field"><label htmlFor="tq">{layout?"Lấy ảnh lần lượt từ câu":project.guess || project.avoid ? "Lấy ảnh từ" : "Lấy đáp án từ"}</label><select id="tq" value={v.question} onChange={e => set(['thumb', 'question'], +e.target.value)}>{project.questions.map((q, i) => <option key={q.id} value={i}>{i + 1}. {q.text || 'Chưa có câu hỏi'}</option>)}</select></div>}
+    {!(v.template===5 && v.grid.findOdd) && <Range label="Màu nền" min={0} max={359} value={v.hue} onChange={n => set(['thumb', 'hue'], n)} show={() => ''} />}
+    {layout ? <>
+      {v.template===5 && <ThumbnailGrid project={project} set={set} notify={notify} resetSlot={()=>setSlot(0)}/>}
+      {v.template===7 && <>
+        <div className="pair">{['Nhãn trái','Nhãn phải'].map((label,i)=><Text key={label} label={label} value={v.labels[i]} max={40} onChange={s=>set(['thumb','labels',i],s)} placeholder={gallery.labels[i]}/>)}</div>
+        <Text label="Chữ ở giữa" max={10} value={v.join} onChange={s=>set(['thumb','join'],s)}/>
+      </>}
+      <div className="field"><span className="label">Ảnh thumbnail</span>
+        <small>{v.template===5 && v.grid.findOdd?'Ô 1 là hình lặp, ô 2 là hình khác biệt.':'Ảnh câu hỏi tự lặp khi chưa đủ. Chọn ô bên dưới để thay riêng ảnh thumbnail.'}</small>
+        <div className="thumbSlots">{Object.entries(gallery.images).filter(([key])=>key!=='icon').map(([key,ref])=>
+          <button key={key} aria-pressed={slot===+key} aria-label={'Chọn ảnh '+(+key+1)} onClick={()=>setSlot(+key)}>
+            {ref && <img src={assetUrl(project.id,ref)} alt=""/>}<span>{+key+1}</span>
+          </button>)}</div>
+      </div>
+      <div className="row">
+        <label className="filebtn">Gắn nhiều ảnh<input type="file" accept="image/*" multiple disabled={busy} onChange={uploadSet}/></label>
+        {v.slots.slice(0,slots).some(Boolean) && <button className="link" disabled={busy} onClick={()=>set(['thumb','slots'],v.slots.map((a,i)=>i<slots?null:a))}>Dùng ảnh tự động</button>}
+      </div>
+      <small>Gắn từ ô 1 theo tên tệp, tối đa {slots} ảnh.</small>
+      <ImageField key={slot} project={project} label={'Thay ảnh '+(slot+1)} value={v.slots[slot]} onChange={a=>set(['thumb','slots',slot],a)} notify={notify} empty="Chọn hoặc thả ảnh riêng vào đây"/>
+    </> : <ImageField project={project} label="Hình chính" value={v.image} onChange={a => set(['thumb', 'image'], a)} notify={notify} empty={project.guess || project.avoid?"Để trống để dùng ảnh câu đã chọn":"Để trống thì dùng nhân vật bóng đèn"} />}
+    <button onClick={save} disabled={busy}>{busy ? 'Đang xử lý…' : 'Xuất ảnh 4K'}</button>
     {file && <p className="hint">Đã xuất. <a href={file.url + '?download'}>Tải {file.name}</a></p>}</>);
 }
 
