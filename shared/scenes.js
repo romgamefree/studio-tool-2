@@ -1,7 +1,8 @@
 // Timeline and drawing of every scene. The browser preview and the renderer both run this
 // file, so what you see in the editor is what ends up in the MP4. Canvas 2D only.
 import { drawProgress } from './progress.js';
-import { guessScene } from './templates/guess.js';
+import { avoidScene } from './templates/avoid.js';
+import { guessScene, clueSlots } from './templates/guess.js';
 import { popularInput, popularScene } from './templates/popular.js';
 import { LETTERS, sceneList } from './model.js';
 
@@ -121,11 +122,17 @@ export function sceneInput(p, id) {
   base.progress=p.progress;
   const marker=p.progress?.marker==='image' ? p.progress.image : null;
   const no = p.questions.findIndex(q => q.id === id), q = p.questions[no], options = q.options.map(flat);
+  if (p.avoid) return {
+    ...base,...p.avoid,kind:'avoid',no:no+1,hue:pal[no%pal.length],customBg:!!p.media.background,
+    channel:p.channel.name==='TÊN KÊNH'?'':flat(p.channel.name),text:flat(q.text),answer:flat(q.avoid),
+    think:p.timing.think,hold:p.timing.hold,images:{marker,answer:q.answerImage},
+    say:{ask:flat(q.ask)||flat(q.text),answer:flat(q.say)||flat(q.avoid)}
+  };
   if (p.guess) return {
-    ...base, ...p.guess, kind:'guess', no:no+1, level:q.level, hue:pal[no % pal.length],
+    ...base, ...p.guess, ...(p.template==='word'?{positions:q.positions??[]}:{}), kind:'guess', no:no+1, level:q.level, hue:pal[no % pal.length],
     channel:p.channel.name==='TÊN KÊNH'?'':flat(p.channel.name), customBg:!!p.media.background,
     answer:flat(q.text), think:p.timing.think, hold:p.timing.hold,
-    images:{marker,question:q.image,answer:q.answerImage}, say:{ask:flat(q.ask),answer:flat(q.say)||flat(q.text)}
+    count:q.count, images:{marker,answer:q.answerImage,...Object.fromEntries(clueSlots.slice(0,q.count).map(key=>[key,q[key]]))}, say:{ask:flat(q.ask),answer:flat(q.say)||flat(q.text)}
   };
   if (p.board) return { ...base, hue: pal[no % pal.length], no:no+1, text:flat(q.text), think:p.timing.think, hold:p.timing.hold, ...popularInput(p,q,options), images:{marker} };
   const or = p.voice.lang.startsWith('vi') ? 'hay' : 'or', named = options.filter(Boolean);
@@ -154,7 +161,7 @@ export function buildScene(input, dur, tr) {
   const cues = [], d = k => (input.say[k] ? dur[k] ?? estimateSpeech(input.say[k]) : 0);
   const speak = (k, at) => input.say[k] && cues.push({ src: 'tts:' + k, at });
   const sfx = (name, at) => cues.push({ src: 'sfx:' + name, at });
-  const s = { intro, question, rank, outro, popular: popularScene, guess: guessScene }[input.kind](input, { lead, tail, d, speak, sfx }, kit);
+  const s = { intro, question, rank, outro, popular: popularScene, guess: guessScene, avoid: avoidScene }[input.kind](input, { lead, tail, d, speak, sfx }, kit);
   const end = Math.round(s.end * FPS) / FPS;
   if (!input.last) sfx('whoosh', end - .8);
   const draw=(x,t,images={})=>{
@@ -257,7 +264,7 @@ export const TW = 1280, TH = 720;
 
 export function thumbInput(p) {
   const t = p.thumb;
-  return { template: t.template, line1: fill(t.line1, p), line2: fill(t.line2, p), badge: fill(t.badge, p), hue: t.hue, popular: !!p.board, options: p.questions[t.question]?.options.map(flat).filter(Boolean).slice(0,4) ?? [], images: { main: t.image ?? (p.guess ? p.questions[t.question]?.image ?? null : null) } };
+  return { template: t.template, line1: fill(t.line1, p), line2: fill(t.line2, p), badge: fill(t.badge, p), hue: t.hue, popular: !!p.board, options: p.questions[t.question]?.options.map(flat).filter(Boolean).slice(0,4) ?? [], images: { main: t.image ?? (p.avoid ? p.questions[t.question]?.answerImage ?? null : p.guess ? p.questions[t.question]?.image ?? null : null) } };
 }
 
 export function drawThumb(x, p, im = {}) {

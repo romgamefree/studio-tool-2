@@ -198,13 +198,25 @@ dialog::backdrop { background: rgba(20, 16, 60, .5); }
 @media (prefers-reduced-motion: no-preference) { .scene, button { transition: background-color .12s; } }
 
 .formats, .promptFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0; }
-.formats { width:100%; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); }
+.formats { width:100%; grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr)); }
 .formats button { display:grid; gap:6px; padding:18px; text-align:left; background:transparent; color:inherit; border:2px solid var(--line); }
 .formats strong { font-size:17px; }
 .formats button[aria-pressed=true] { border-color:#8062ea; background:#8862ee18; }
+.formats button:hover:not(:disabled), .letterPicker button:hover:not(:disabled) { background:var(--tint); color:var(--ink); border-color:#8062ea; }
 .promptFields label { display:grid; gap:4px; }
 .promptFields input, .scoreRow input { width:100%; min-width:0; padding:9px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; }
 .scoreRow { display:grid; grid-template-columns:18px minmax(0,1fr) 68px 28px; gap:6px; align-items:center; margin-bottom:8px; }
 .scoreRow button { padding:4px; }
 .segments.barStyles { display:grid; grid-template-columns:1fr 1fr; }
+.clueGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 .field input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:white; cursor:pointer; }
+
+.letterPicker { display:flex; flex-wrap:wrap; gap:6px; }
+.letterPicker button { min-width:36px; padding:8px; border:1px solid var(--line); color:inherit; background:transparent; }
+.letterPicker button[aria-pressed=true] { color:#071839; background:#6ffff2; border-color:#23c6be; }
+.letterPicker button[aria-pressed=true]:hover:not(:disabled) { background:#42e5d8; color:#071839; border-color:#087c76; }
+.promptActions { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; margin-top:14px; }
+.promptActions small { flex:1 1 220px; }
+.promptActions small:empty { display:none; }
+.box code { overflow-wrap:anywhere; }
+.promptFields > label, .promptFields select { min-width:0; }

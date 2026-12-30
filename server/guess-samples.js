@@ -26,6 +26,39 @@ export async function seedPictures(project, dir) {
     draw();
     const bytes=canvas.toBuffer('image/png'), file='img-'+createHash('sha1').update(bytes).digest('hex').slice(0,12)+'.png';
     await fs.writeFile(path.join(dir,'assets',file),bytes);
+    if(project.template==='word') project.questions[i].positions=[[1,4,5],[1,3],[6],[]][i];
     Object.assign(project.questions[i],{text,image:{file,cutout:false}});
   }
+}
+
+// Offline illustration for the first reveal, stored like a normal upload.
+export async function seedPizza(project,dir) {
+  const canvas=createCanvas(1222,578), x=canvas.getContext('2d');
+  x.fillStyle='#fff3dc'; x.fillRect(0,0,1222,578);
+  x.fillStyle='#e132425c';
+  for(let i=0;i<1300;i+=96){
+    x.fillRect(i,0,48,578);
+    x.fillRect(0,i,1222,48);
+  }
+  x.translate(611,264);
+  function disc(r,color,a=0,b=0){
+    x.fillStyle=color; x.beginPath(); x.arc(a,b,r,0,2*Math.PI); x.fill();
+  }
+  disc(310,'#50171642',6,13); disc(306,'#fff'); disc(283,'#e7e1dc');
+  disc(263,'#a9420d',0,8); disc(263,'#ee8c31'); disc(250,'#ffb34a');
+  disc(235,'#cd3e17'); disc(224,'#ffd25c');
+  for(let i=0;i<8;i++){
+    x.rotate(Math.PI/4);
+    x.fillStyle='#bf581b'; x.fillRect(-2,0,4,262);
+    x.save(); x.rotate(Math.PI/8);
+    disc(42,'#a72c1d',0,165); disc(38,'#e44124',0,162);
+    disc(6,'#ff9059',-14,150); disc(4,'#ff9059',12,174);
+    disc(16,'#472520',39,112); disc(8,'#ffd25c',39,112);
+    x.fillStyle='#248f42'; x.beginPath(); x.ellipse(-38,103,13,31,.72,0,Math.PI*2); x.fill();
+    x.restore();
+  }
+  disc(45,'#b72d19'); disc(40,'#ee4727');
+  const bytes=canvas.toBuffer('image/png'), file='img-'+createHash('sha1').update(bytes).digest('hex').slice(0,12)+'.png';
+  await fs.writeFile(path.join(dir,'assets',file),bytes);
+  project.questions[0].answerImage={file,cutout:false};
 }

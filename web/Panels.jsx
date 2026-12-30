@@ -1,7 +1,7 @@
 // Forms on the right-hand side: one per kind of scene, plus thumbnail and general settings.
 import { useEffect, useId, useRef, useState } from 'react';
 import { progressStyles, markers, progressDefaults } from '../shared/progress.js';
-import { levels } from '../shared/templates/guess.js';
+import { levels, clueSlots, tileLetters, validPositions } from '../shared/templates/guess.js';
 import { LETTERS, MAX_OPTIONS, MIN_OPTIONS, pickVoice, THUMB_TEMPLATES } from '../shared/model.js';
 import { api, assetUrl, backgroundUrl, uploadImage } from './api.js';
 import { Tint } from './Preview.jsx';
@@ -52,6 +52,21 @@ function MediaField({ project, kind, label, accept, value, onChange, notify, fal
 }
 
 // ---------- panels ----------
+function LetterPicker({question:q,onChange}) {
+  const letters=tileLetters(q.text), positions=validPositions(q.text,q.positions);
+  return <div className="field">
+    <span className="label">Chữ mở sẵn · {positions.length}/{letters.length}</span>
+    <small>{letters.length?'Bấm từng chữ để mở hoặc ẩn. Để lại ít nhất một ô cho người xem đoán.':'Nhập đáp án để chọn chữ mở sẵn.'}</small>
+    <div className="letterPicker">{letters.map((letter,i)=>{
+      const n=i+1, selected=positions.includes(n);
+      return <button key={n} aria-label={'Ô '+n+': '+letter} aria-pressed={selected}
+        disabled={!selected && positions.length>=letters.length-1}
+        onClick={()=>onChange(selected?positions.filter(v=>v!==n):[...positions,n].sort((a,b)=>a-b))}>{letter}</button>;
+    })}</div>
+    {!!positions.length && <button className="link" onClick={()=>onChange([])}>Ẩn hết chữ gợi ý</button>}
+  </div>;
+}
+
 export function QuestionPanel({ project, index, set, actions, notify, note }) {
   const q = project.questions[index], at = k => ['questions', index, k], group = useId();
   const options = (list, answer = q.answer) => { set(at('options'), list); set(at('answer'), Math.min(answer, list.length - 1)); };
@@ -66,13 +81,20 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
         </div>
       </header>
       {project.guess ? <>
-        <Text label="Đáp án hiện khi hết giờ" max={100} value={q.text} onChange={v=>set(at('text'),v)} focus={!q.text} placeholder="Ví dụ: Dưa hấu" />
+        <Text label="Đáp án hiện khi hết giờ" max={100} value={q.text} onChange={v=>{
+          set(at('text'),v);
+          if(project.template==='word') set(at('positions'),validPositions(v,q.positions));
+        }} focus={!q.text} placeholder="Ví dụ: Dưa hấu" />
+        {project.template==='word' && <LetterPicker question={q} onChange={v=>set(at('positions'),v)}/>}
         <label className="field">Độ khó<select value={q.level} onChange={e=>set(at('level'),+e.target.value)}>
           {levels.map((label,i)=><option key={label} value={i+1}>{i+1} · {label}</option>)}
         </select></label>
         <small>Tiêu đề chung: {project.guess.title} · Đổi trong Cài đặt chung.</small>
-      </> : <Text label="Câu hỏi" rows={2} max={200} value={q.text} onChange={v => set(at('text'), v)} placeholder="Ví dụ: Thủ đô của Nhật Bản là gì?" focus={!q.text} hint={note} />}
-      {project.board ? <fieldset className="options">
+      </> : <Text label="Câu hỏi" rows={2} max={200} value={q.text} onChange={v => set(at('text'), v)} placeholder={project.avoid?"Ví dụ: Đi biển hay leo núi?":"Ví dụ: Thủ đô của Nhật Bản là gì?"} focus={!q.text} hint={note} />}
+      {project.avoid ? <>
+        <Text label="Lựa chọn của người dẫn" max={100} value={q.avoid} onChange={v=>set(at('avoid'),v)} placeholder="Ví dụ: Leo núi" hint="Người xem tự cộng một điểm nếu chọn khác bạn."/>
+        <ImageField project={project} label="Ảnh bật mí khi hết giờ" value={q.answerImage} onChange={v=>set(at('answerImage'),v)} notify={notify} empty="Để trống để hiện lựa chọn bằng chữ"/>
+      </> : project.board ? <fieldset className="options">
         <legend>Đáp án · {q.scores.reduce((a,b)=>a+b,0)}/100 điểm</legend>
         <small>3–8 đáp án. Video tự xếp theo điểm giảm dần.</small>
         {q.options.map((label,i)=><div className="scoreRow" key={i}>
@@ -92,14 +114,26 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
         ))}
         {q.options.length < MAX_OPTIONS && <button className="link" onClick={() => options([...q.options, ''])}>Thêm đáp án {LETTERS[q.options.length]}</button>}
       </fieldset>}
-      <div className="pair">
+      {project.guess ? <>
+        <div role="radiogroup" aria-label="Số hình gợi ý" className="segments">
+          {[1,2,3,4].map(n=><button key={n} role="radio" aria-checked={q.count===n} onClick={()=>set(at('count'),n)}>{n} hình</button>)}
+        </div>
+        <div className="pair clueGrid">
+          {clueSlots.slice(0,q.count).map((slot,i)=><div className="field" key={slot}>
+            <ImageField project={project} label={'Hình '+(i+1)} empty={'Chọn hoặc thả '+(index+1)+'-'+(i+1)+'.png'} value={q[slot]} onChange={v=>set(at(slot),v)} notify={notify}/>
+            <Text label={'Từ khóa '+(i+1)} max={120} placeholder="Gợi ý tìm ảnh" value={q.keywords[i]} onChange={v=>set([...at('keywords'),i],v)}/>
+          </div>)}
+        </div>
+        <small>Từ khóa chỉ dùng để tìm ảnh, không hiện trong video. Gắn hàng loạt: {index+1}-1.png, {index+1}-2.png…</small>
+        <ImageField project={project} label="Ảnh khi công bố (tùy chọn)" value={q.answerImage} onChange={v=>set(at('answerImage'),v)} notify={notify} empty="Để trống để giữ các hình gợi ý"/>
+      </> : <div className="pair">
         <ImageField project={project} label="Ảnh lúc hỏi" value={q.image} onChange={v => set(at('image'), v)} notify={notify} />
         <ImageField project={project} label="Ảnh lúc hiện đáp án" value={q.answerImage} onChange={v => set(at('answerImage'), v)} notify={notify} empty="Để trống thì giữ ảnh lúc hỏi" />
-      </div>
+      </div>}
       </>}
       <details open={!!(q.ask || q.say)}><summary>Sửa lời đọc</summary>
         <Text label="Đọc câu hỏi" rows={2} max={400} value={q.ask} onChange={v => set(at('ask'), v)} placeholder={project.guess ? "Để trống nếu chỉ đếm giờ" : q.text} hint={project.guess ? "Không đọc tên đáp án trong phần này." : "Dùng khi giọng đọc sai tên riêng hoặc số."} />
-        {!project.board && <Text label="Đọc đáp án" rows={2} max={400} value={q.say} onChange={v => set(at('say'), v)} placeholder={project.guess ? q.text : q.options[q.answer] ? q.options[q.answer] + '.' : ''} hint="Có thể thêm một câu giải thích ngắn." />}
+        {!project.board && <Text label="Đọc đáp án" rows={2} max={400} value={q.say} onChange={v => set(at('say'), v)} placeholder={project.avoid ? q.avoid : project.guess ? q.text : q.options[q.answer] ? q.options[q.answer] + '.' : ''} hint="Có thể thêm một câu giải thích ngắn." />}
       </details>
     </>
   );
@@ -136,13 +170,13 @@ export function ThumbPanel({ project, set, notify, flush }) {
   const v = project.thumb, [busy, setBusy] = useState(false), [file, setFile] = useState(null);
   const save = async () => { setBusy(true); try { await flush(); setFile(await api.thumbnail(project.id)); } catch (e) { notify(e.message, 'error'); } setBusy(false); };
   return (<><header><h2>Thumbnail</h2></header>
-    <div className="segments" role="radiogroup" aria-label="Kiểu thumbnail">{THUMB_TEMPLATES.map((l, i) => project.guess && i!==2 ? null : <button key={l} role="radio" aria-checked={v.template === i} onClick={() => set(['thumb', 'template'], i)}>{l}</button>)}</div>
+    <div className="segments" role="radiogroup" aria-label="Kiểu thumbnail">{THUMB_TEMPLATES.map((l, i) => (project.guess || project.avoid) && i!==2 ? null : <button key={l} role="radio" aria-checked={v.template === i} onClick={() => set(['thumb', 'template'], i)}>{l}</button>)}</div>
     <Text label="Dòng chữ trên" max={40} value={v.line1} onChange={s => set(['thumb', 'line1'], s)} />
     <Text label="Dòng chữ dưới" max={40} value={v.line2} onChange={s => set(['thumb', 'line2'], s)} />
     {v.template === 2 && <Text label="Nhãn nhỏ" max={40} value={v.badge} onChange={s => set(['thumb', 'badge'], s)} />}
-    {(v.template === 1 || project.guess) && <div className="field"><label htmlFor="tq">{project.guess ? "Lấy ảnh từ" : "Lấy đáp án từ"}</label><select id="tq" value={v.question} onChange={e => set(['thumb', 'question'], +e.target.value)}>{project.questions.map((q, i) => <option key={q.id} value={i}>{i + 1}. {q.text || 'Chưa có câu hỏi'}</option>)}</select></div>}
+    {(v.template === 1 || project.guess || project.avoid) && <div className="field"><label htmlFor="tq">{project.guess || project.avoid ? "Lấy ảnh từ" : "Lấy đáp án từ"}</label><select id="tq" value={v.question} onChange={e => set(['thumb', 'question'], +e.target.value)}>{project.questions.map((q, i) => <option key={q.id} value={i}>{i + 1}. {q.text || 'Chưa có câu hỏi'}</option>)}</select></div>}
     <Range label="Màu nền" min={0} max={359} value={v.hue} onChange={n => set(['thumb', 'hue'], n)} show={() => ''} />
-    <ImageField project={project} label="Hình chính" value={v.image} onChange={a => set(['thumb', 'image'], a)} notify={notify} empty={project.guess?"Để trống để dùng ảnh câu đã chọn":"Để trống thì dùng nhân vật bóng đèn"} />
+    <ImageField project={project} label="Hình chính" value={v.image} onChange={a => set(['thumb', 'image'], a)} notify={notify} empty={project.guess || project.avoid?"Để trống để dùng ảnh câu đã chọn":"Để trống thì dùng nhân vật bóng đèn"} />
     <button onClick={save} disabled={busy}>{busy ? 'Đang xuất…' : 'Xuất ảnh 4K'}</button>
     {file && <p className="hint">Đã xuất. <a href={file.url + '?download'}>Tải {file.name}</a></p>}</>);
 }
@@ -210,9 +244,30 @@ export function SettingsPanel({ project, set, meta, notify, openVoices, want }) 
       {[['reverse','Mở từ điểm thấp lên cao'],['sound','Âm thanh lật ô'],['simulated','Hiện nhãn điểm mô phỏng'],['readScores','Đọc kèm điểm khi đọc đáp án']].map(([key,label])=>
         <Toggle key={key} label={label} value={project.board[key]} onChange={v=>set(['board',key],v)}/>)}
     </>}
-    {project.guess ? <>
-      <h3>Đoán qua hình ảnh</h3>
+    {project.avoid ? <>
+      <h3>Đừng nói trùng tôi</h3>
+      <Text label="Tiêu đề chung" value={project.avoid.title} max={100} onChange={v=>set(['avoid','title'],v)}/>
+      <Text label="Nhãn khi không có ảnh" value={project.avoid.caption} max={100} onChange={v=>set(['avoid','caption'],v)}/>
+      <label className="field">Ảnh bật mí<select value={project.avoid.fit} onChange={e=>set(['avoid','fit'],e.target.value)}>
+        <option value="cover">Phủ kín khung</option><option value="contain">Giữ trọn ảnh</option>
+      </select></label>
+    </> : project.guess ? <>
+      <h3>{project.template==='word'?'Đoán ô chữ':'Đoán qua hình ảnh'}</h3>
       <Text label="Tiêu đề chung" value={project.guess.title} max={100} onChange={v=>set(['guess','title'],v)} placeholder="Đoán tên con vật"/>
+      <label className="field">Ký hiệu giữa các hình<select value={project.guess.separator} onChange={e=>set(['guess','separator'],e.target.value)}>
+        {['','→','&'].map(v=><option key={v} value={v}>{v||'Không dùng'}</option>)}
+      </select></label>
+      <Toggle label="Hiện lần lượt từng hình" value={project.guess.stagger} onChange={v=>set(['guess','stagger'],v)}/>
+      {project.template!=='word' && project.guess.tiles!=='off' && <label className="field">Ô chữ (dự án cũ)<select value={project.guess.tiles} onChange={e=>set(['guess','tiles'],e.target.value)}>
+        <option value="auto">Chỉ câu có từ 2 hình</option><option value="on">Mọi câu</option><option value="off">Ẩn ô chữ</option>
+      </select></label>}
+      {project.guess.tiles!=='off' && <>
+        <Toggle label="Giữ khoảng trắng giữa các từ" value={project.guess.spaces} onChange={v=>set(['guess','spaces'],v)}/>
+        <Toggle label="Lật lần lượt từng chữ" value={project.guess.flip} onChange={v=>set(['guess','flip'],v)}/>
+        {project.template==='word'?<small>Chọn chữ mở sẵn trong từng câu hoặc tạo bằng prompt ChatGPT.</small>:<label className="field">Chữ cái cho trước<select value={project.guess.hint} onChange={e=>set(['guess','hint'],e.target.value)}>
+          <option value="none">Không gợi ý</option><option value="first">Chữ đầu</option><option value="random">Một chữ ngẫu nhiên</option>
+        </select></label>}
+      </>}
       <Toggle label="Hiện thang độ khó" value={project.guess.showLevels} onChange={v=>set(['guess','showLevels'],v)}/>
       <Toggle label="Tên độ khó bằng tiếng Anh" value={project.guess.english} onChange={v=>set(['guess','english'],v)}/>
     </> : <Toggle label="Đọc cả các đáp án" value={timing.readOptions} onChange={b => set(['timing', 'readOptions'], b)} />}

@@ -1,5 +1,5 @@
 // Projects live in data/projects/<id>/: project.json, assets/, cache/, output/.
-import { seedPictures } from './guess-samples.js';
+import { seedPictures, seedPizza } from './guess-samples.js';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -35,6 +35,7 @@ export async function listProjects() {
 export async function createProject(name, template) {
   const id = uid(); await fs.mkdir(path.join(projectDir(id), 'assets'), { recursive: true });
   const project = defaultProject(name || undefined, template);
+  if (project.avoid) await seedPizza(project,projectDir(id));
   if (project.guess) await seedPictures(project,projectDir(id));
   await write(id,normalizeProject(project));
   return readProject(id);

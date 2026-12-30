@@ -19,11 +19,47 @@ Nếu cổng 5178 đang bận: `PORT=5179 npm start`.
 
 ## Chọn mẫu video
 
-Ở trang chủ, chọn **Trắc nghiệm**, **Popular Answers** hoặc **Đoán qua hình ảnh** trước khi bấm **Tạo video**. Dự án cũ vẫn dùng mẫu trắc nghiệm.
+Ở trang chủ, chọn **Trắc nghiệm**, **Popular Answers**, **Đừng nói trùng tôi**, **Đoán ô chữ** hoặc **Đoán qua hình ảnh** trước khi bấm **Tạo video**. Dự án cũ vẫn dùng mẫu trắc nghiệm.
 
-Trong cả hai mẫu, mở **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT**. Điền chủ đề, số câu, đối tượng và ngôn ngữ, bấm **Copy prompt** rồi dán vào ChatGPT. Chép kết quả gồm cả dòng tên cột vào ô dữ liệu. Kiểm tra lỗi trước khi thay câu mẫu hoặc thêm vào cuối. Ngôn ngữ prompt chỉ áp dụng cho nội dung: chọn giọng tương ứng và chỉnh tiêu đề, intro, chấm điểm, outro trong dự án.
+Trong mọi mẫu, mở **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT**. Điền chủ đề, số câu, đối tượng và ngôn ngữ, bấm **Copy prompt** rồi dán vào ChatGPT. Dán cả khối mã CSV gồm dòng tên cột. Sau khi bấm **Copy prompt**, giữ hộp thoại mở để Studio kiểm tra theo cấu hình vừa chép (số câu, tên và thứ tự cột, số hình, chữ gợi ý…). Chọn **Nhập CSV thông thường** nếu muốn dùng bảng tính có cấu trúc khác. Kiểm tra lỗi trước khi thay câu mẫu hoặc thêm vào cuối. Ngôn ngữ prompt chỉ áp dụng cho nội dung: chọn giọng tương ứng và chỉnh tiêu đề, intro, chấm điểm, outro trong dự án.
+
+### Đừng nói trùng tôi
+
+Người xem tự cộng một điểm mỗi lần chọn khác người dẫn. Viết câu hỏi mở hoặc ghi các lựa chọn ngay trong câu hỏi. Khi hết giờ, video mới hiện ảnh và tên lựa chọn của người dẫn. Không có ảnh thì hiện chữ lớn. Trong **Cài đặt chung** có thể đổi tiêu đề, nhãn khi không có ảnh, cách vừa khung và thanh đếm giờ.
+
+CSV dùng hai cột bắt buộc đầu tiên và hai cột lời đọc tùy chọn. Gắn ảnh bật mí hàng loạt theo số câu (1.jpg, 2.png…).
+
+```csv
+cau_hoi;dap_an;loi_doc_cau_hoi;loi_doc_dap_an
+Đi biển hay leo núi?;Leo núi;;Mình chọn leo núi!
+```
+
+### Đoán ô chữ
+
+Mỗi câu dùng 1–4 hình và luôn hiện các ô chữ. Trong **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT → Chữ cái mở sẵn**, chọn giảm dần theo độ khó (3, 2, 1, 0), cố định 1–4 chữ hoặc ẩn hết. Dán CSV do ChatGPT trả về, sau đó gắn ảnh như mẫu Đoán qua hình ảnh. Bấm từng chữ trong câu để thay đổi gợi ý. Các ô còn lại mở khi hết giờ.
+
+Cột **vi_tri_goi_y** đếm từ 1, bỏ khoảng trắng. Với “Cá ngựa”, ghi “1 3” để mở C và N, hoặc “0” để ẩn hết. Luôn để ít nhất một ô trống.
+
+```csv
+dap_an;do_kho;vi_tri_goi_y;hinh_1;hinh_2;hinh_3;hinh_4;loi_doc_cau_hoi;loi_doc_dap_an
+Cá ngựa;2;1 3;Con cá;Con ngựa;;;;
+Dưa hấu;4;0;Quả dưa hấu;;;;;
+```
 
 ### Đoán qua hình ảnh
+
+Mỗi câu chọn **1–4 hình**. Với câu ghép hình, đặt tiêu đề như “Đuổi hình bắt chữ”. Các hình mặc định nằm sát nhau, không có dấu cộng. Trong **Cài đặt chung**, có thể chọn → hoặc & và hiệu ứng xuất hiện. Dự án mới không hiện ô chữ. Dự án cũ giữ thiết lập ô chữ đã lưu. Khi giảm số hình, ảnh ở vị trí ẩn vẫn được lưu để có thể bật lại.
+
+Dán ví dụ ghép hình sau vào **Nhập từ CSV hoặc Excel**:
+
+~~~csv
+dap_an;do_kho;hinh_1;hinh_2;hinh_3;hinh_4;loi_doc_cau_hoi;loi_doc_dap_an
+Cá ngựa;1;Con cá;Con ngựa;;;;Đó là cá ngựa!
+Xe đạp điện;2;Chiếc xe;Bàn chân đạp;Tia điện;;;
+Đầu voi đuôi chuột;3;Cái đầu;Con voi;Cái đuôi;Con chuột;;
+~~~
+
+Các cột hinh_1 đến hinh_4 là từ khóa tìm ảnh cho người dựng, không tự tải ảnh. Điền liên tiếp từ trái sang phải. **Gắn ảnh hàng loạt** nhận 1-1.png và 1-2.png cho câu 1, 2-1.jpg đến 2-3.jpg cho câu 2… Số hình tự tăng theo vị trí. Ảnh 1-dap-an.jpg thay cả nhóm khi công bố. Cách nhập một ảnh cũ vẫn dùng được.
 
 Bốn lá cờ chỉ là ví dụ. Trong **Cài đặt chung → Tiêu đề chung**, nhập “Đoán tên trái cây”, “Đây là con gì?” hoặc tên chủ đề khác. Bạn có thể ẩn thang độ khó hoặc dùng nhãn tiếng Anh.
 

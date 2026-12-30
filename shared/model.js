@@ -1,6 +1,7 @@
 import { progressDefaults, progressStyles, markers } from './progress.js';
-import { parseGuess } from './templates/guess.js';
-import { samples, sampleScores, parsePopular, scoreError } from './templates/registry.js';
+import { parseAvoid, avoidSamples } from './templates/avoid.js';
+import { parseGuess, guessDefaults, guessFields, clueSlots, validPositions } from './templates/guess.js';
+import { samples, sampleScores, parsePopular, scoreError, promptErrors } from './templates/registry.js';
 // Project model shared by the browser, the server and the tests. No DOM or Node APIs here.
 
 /** Hue offsets applied to the background video; question i uses PALETTE[i % length]. */
@@ -52,12 +53,32 @@ const classicProject = (name = 'Video đố vui') => ({
 export function defaultProject(name, template) {
   const p = classicProject(name);
   p.progress=progressDefaults(template ?? 'classic');
-  if (template === 'guess') {
-    p.template='guess';
-    p.guess={title:'Đoán quốc kỳ',showLevels:true,english:false};
-    p.questions=[1,2,3,4].map(level=>newQuestion({level,options:[]}));
+  if (template === 'avoid') {
+    p.template='avoid';
+    p.avoid={title:'ĐỪNG NÓI TRÙNG TÔI',caption:'BẠN CÓ TRÙNG KHÔNG?',fit:'cover'};
+    p.questions=avoidSamples.map(([text,avoid,ask,say])=>newQuestion({text,avoid,ask,say,options:[]}));
+    p.timing.think=5;
+    Object.assign(p.progress,{marker:'star',style:'stripes',color:'#41d6fa',seconds:false});
+    p.intro={on:true,line1:'ĐỪNG NÓI',line2:'TRÙNG TÔI',pills:['{s} GIÂY MỖI CÂU','KHÁC TÔI +1 ĐIỂM','{n} CÂU HỎI'],
+      say1:'Bạn có thể tránh nói trùng với mình không?',say2:'Bạn có {s} giây để trả lời. Mỗi lần chọn khác mình, bạn được một điểm!'};
+    Object.assign(p.rank,{tiers:['HỢP GU','CÓ CHÍNH KIẾN','KHÔNG ĐỤNG HÀNG'],footer:'Bình luận số lần bạn chọn khác mình!',say:'Bạn chọn khác mình được mấy lần? Bình luận điểm của bạn nhé!'});
+    Object.assign(p.thumb,{template:2,line1:'ĐỪNG NÓI',line2:'TRÙNG TÔI'});
+    return p;
+  }
+  if (template === 'guess' || template === 'word') {
+    p.template=template;
+    p.guess={...guessDefaults};
+    p.questions=[1,2,3,4].map(level=>newQuestion({...guessFields(),level,options:[]}));
     p.timing.think=6;
     p.intro.line1='NHÌN HÌNH'; p.intro.line2='ĐOÁN TÊN';
+    if(template==='word'){
+      Object.assign(p.guess,{title:'Đoán ô chữ',tiles:'on'});
+      p.questions.forEach(q=>{q.positions=[];});
+      p.intro.line2='ĐOÁN Ô CHỮ';
+      p.intro.say1='Nhìn hình và đoán từ còn thiếu. Bạn có thể đoán ra trước khi hết giờ không?';
+      Object.assign(p.thumb,{line1:'NHÌN HÌNH',line2:'ĐOÁN Ô CHỮ',template:2});
+      return p;
+    }
     p.intro.say1='Bạn có nhận ra những hình ảnh sau đây không?';
     Object.assign(p.thumb,{line1:'NHÌN HÌNH',line2:'ĐOÁN TÊN',template:2});
     return p;
@@ -82,7 +103,7 @@ const image = v => (/^(img|logo)-[a-f0-9]{12}\.(png|jpg|webp)$/.test(obj(v).file
 const warnings = v => (Array.isArray(v) ? v.slice(0, 5).map(w => str(w, 300)) : []);
 
 export function normalizeProject(raw) {
-  const r = obj(raw), popular = r.template === 'popular', d = defaultProject(undefined,r.template), board = obj(r.board), guess = obj(r.guess);
+  const r = obj(raw), popular = r.template === 'popular', d = defaultProject(undefined,r.template), board = obj(r.board), guess = obj(r.guess), avoid = obj(r.avoid);
   const bar=obj(r.progress), defaults=d.progress;
   const color=(key)=>typeof bar[key]==='string' && /^#[0-9a-f]{6}$/i.test(bar[key]) ? bar[key] : defaults[key];
   const ch = obj(r.channel), vo = obj(r.voice), ti = obj(r.timing), me = obj(r.media), i = obj(r.intro), k = obj(r.rank), o = obj(r.outro), th = obj(r.thumb);
@@ -90,8 +111,15 @@ export function normalizeProject(raw) {
   const bg = obj(me.background), tr = obj(me.transition), mu = obj(me.music);
   const questions = (Array.isArray(r.questions) ? r.questions : []).slice(0, MAX_QUESTIONS).map(q0 => {
     const q = obj(q0), options = (Array.isArray(q.options) ? q.options : []).slice(0, popular ? 8 : MAX_OPTIONS).map(s => str(s, 80));
+    if (d.avoid) return newQuestion({
+      id: typeof q.id==='string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(),
+      text:str(q.text,200),avoid:str(q.avoid,100),options:[],ask:str(q.ask,400),say:str(q.say,400),answerImage:image(q.answerImage)
+    });
     if (d.guess) return newQuestion({
       id: typeof q.id==='string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(),
+      ...(d.template==='word'?{positions:validPositions(str(q.text,100),q.positions)}:{}),
+      count:Math.round(num(q.count,1,4,1)), keywords:list(q.keywords,guessFields().keywords,4,120),
+      image2:image(q.image2),image3:image(q.image3),image4:image(q.image4),
       text:str(q.text,100), level:Math.round(num(q.level,1,4,1)), options:[],
       image:image(q.image), answerImage:image(q.answerImage), ask:str(q.ask,400), say:str(q.say,400)
     });
@@ -113,7 +141,14 @@ export function normalizeProject(raw) {
       size:num(bar.size,28,70,defaults.size), seconds:bool(bar.seconds,defaults.seconds),
       color:color('color'), warning:color('warning'), image:image(bar.image),
     },
-    ...(d.guess ? {guess:{title:str(guess.title,100,d.guess.title),showLevels:bool(guess.showLevels,true),english:bool(guess.english,false)}} : {}),
+    ...(d.avoid ? {avoid:{title:str(avoid.title,100,d.avoid.title),caption:str(avoid.caption,100,d.avoid.caption),
+      fit:avoid.fit==='contain'?'contain':'cover'}} : {}),
+    ...(d.guess ? {guess:{title:str(guess.title,100,d.guess.title),showLevels:bool(guess.showLevels,true),english:bool(guess.english,false),
+      separator:['→','&'].includes(guess.separator)?guess.separator:'',
+      tiles:d.template==='word'?'on':['auto','on','off'].includes(guess.tiles)?guess.tiles:d.guess.tiles,
+      hint:d.template==='word'?'none':['first','random'].includes(guess.hint)?guess.hint:'none',
+      spaces:bool(guess.spaces,true),stagger:bool(guess.stagger,true),flip:bool(guess.flip,true)
+    }} : {}),
     ...(popular ? { board: {
       title: str(board.title,70,d.board.title), gap:num(board.gap,.5,5,1.5), flip:num(board.flip,.2,.8,.4),
       slots:Math.round(num(board.slots,3,8,8)), reverse:bool(board.reverse,false), readScores:bool(board.readScores,false),
@@ -167,10 +202,15 @@ export function validateProject(p) {
     const at = `Câu ${i + 1}: `;
     if (p.guess) {
       if (!q.text.trim()) add('error',q.id,at+'chưa nhập đáp án.');
-      if (!q.image) add('error',q.id,at+'chưa gắn ảnh gợi ý.');
+      const missing=clueSlots.slice(0,q.count).flatMap((key,j)=>q[key]?[]:[j+1]);
+      if (missing.length) add('error',q.id,at+'chưa gắn ảnh gợi ý số '+missing.join(', ')+'.');
       return;
     }
     if (!q.text.trim()) add('error', q.id, at + 'chưa nhập câu hỏi.');
+    if (p.avoid) {
+      if (!q.avoid.trim()) add('error',q.id,at+'chưa nhập lựa chọn của người dẫn.');
+      return;
+    }
     if (p.template === 'popular') {
       const error = scoreError(q.options,q.scores);
       if (error) add('error',q.id,at+error);
@@ -197,7 +237,8 @@ const COLUMNS = {
 const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function parseCsv(text) {
-  const s = text.replace(/^\ufeff/, '');
+  const raw = text.replace(/^\ufeff/, '');
+  const s = raw.match(/^\s*```(?:csv|text)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```\s*$/i)?.[1] ?? raw;
   const head = s.slice(0, (s.search(/\r?\n/) + 1 || s.length + 1) - 1).replace(/"[^"]*"/g, '');
   const sep = ['\t', ';', ','].map(c => [c, head.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
   const rows = []; let row = [], cell = '', quoted = false;
@@ -214,10 +255,16 @@ export function parseCsv(text) {
 }
 
 /** Turns CSV or cells pasted from a spreadsheet into questions, plus a message per rejected row. */
-export function questionsFromCsv(text, template = 'classic') {
-  if (template === 'guess') return parseGuess(parseCsv(text),newQuestion);
-  if (template === 'popular') return parsePopular(parseCsv(text),newQuestion);
-  const [head, ...rows] = parseCsv(text);
+export function questionsFromCsv(text, template = 'classic', prompt = null) {
+  const data=parseCsv(text);
+  if(prompt){
+    const errors=promptErrors(data,template,prompt);
+    if(errors.length) return {questions:[],errors};
+  }
+  if (template === 'avoid') return parseAvoid(data,newQuestion);
+  if (template === 'guess' || template === 'word') return parseGuess(data,newQuestion,template==='word');
+  if (template === 'popular') return parsePopular(data,newQuestion);
+  const [head, ...rows] = data;
   if (!head) return { questions: [], errors: ['Chưa có dữ liệu.'] };
   const col = {};
   head.forEach((h, i) => { for (const [k, names] of Object.entries(COLUMNS)) if (names.includes(slug(h)) && col[k] === undefined) col[k] = i; });
@@ -239,12 +286,13 @@ export function questionsFromCsv(text, template = 'classic') {
 }
 
 /** "12.jpg" is the picture of question 12, "12-dap-an.jpg" the one shown with its answer. */
-export function matchImageName(name) {
+export function matchImageName(name, template = 'classic') {
   const m = /^\s*(?:cau|câu|q)?[\s_-]*0*(\d{1,3})\s*(?:[\s_-]+(.+?))?\.[a-z0-9]+$/i.exec(name.normalize('NFC'));
   if (!m || +m[1] < 1) return null;
   const rest = m[2] ? slug(m[2]) : '';
+  if ((template==='guess'||template==='word') && /^[1-4]$/.test(m[2])) return {index:+m[1]-1,slot:clueSlots[+rest-1],count:+rest};
   if (rest && !['a', 'da', 'dapan', 'answer', 'tl'].includes(rest)) return null;
-  return { index: +m[1] - 1, slot: rest ? 'answerImage' : 'image' };
+  return { index: +m[1] - 1, slot: rest || template==='avoid' ? 'answerImage' : 'image' };
 }
 
 /** Spreadsheet exports come as UTF-8, UTF-16 or, from older Excel, Windows-1258. */

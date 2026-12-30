@@ -92,7 +92,8 @@ test('image quiz: default pictures, saved settings and real MP4 export', async (
   const p=(await call('POST','/api/projects',{name:'Nhìn hình',template:'guess'})).body;
   assert.equal(p.template,'guess');
   assert.ok(p.questions.every(q=>q.image && q.text));
-  p.questions=p.questions.slice(-1);
+  const [a,b,c,last]=p.questions;
+  p.questions=[{...last,count:4,image2:a.image,image3:b.image,image4:c.image,answerImage:b.image}];
   p.intro.on=p.rank.on=p.outro.on=false;
   p.voice.id=V;
   p.timing.think=3;
@@ -103,6 +104,40 @@ test('image quiz: default pictures, saved settings and real MP4 export', async (
   const saved=(await call('GET',url)).body;
   assert.equal(saved.guess.title,p.guess.title);
   assert.deepEqual(saved.progress,p.progress);
+  const job=await finish((await call('POST',url+'/render',{height:720})).body.job);
+  assert.equal(job.state,'done',job.error);
+  const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));
+  assert.ok(info.video.height===720 && info.audio);
+});
+
+test('avoid: starter illustration, save and real MP4 export',async()=>{
+  const p=(await call('POST','/api/projects',{name:'Đừng nói trùng tôi',template:'avoid'})).body;
+  assert.equal(p.template,'avoid');
+  assert.ok(p.questions[0].answerImage);
+  p.voice.id=V;
+  p.intro.on=p.rank.on=p.outro.on=false;
+  p.questions.length=1;
+  p.timing.think=3;
+  const url='/api/projects/'+p.id;
+  assert.equal((await call('PUT',url,p)).status,200);
+  const job=await finish((await call('POST',url+'/render',{height:720})).body.job);
+  assert.equal(job.state,'done',job.error);
+  const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));
+  assert.ok(info.video.height===720 && info.audio);
+});
+
+test('word: persist chosen tiles and export a round',async()=>{
+  const p=(await call('POST','/api/projects',{template:'word'})).body;
+  assert.deepEqual(p.questions.map(q=>q.positions.length),[3,2,1,0]);
+  p.voice.id=V;
+  p.intro.on=p.rank.on=p.outro.on=false;
+  p.questions.length=1;
+  p.questions[0].positions=[2,5];
+  p.timing.think=3;
+  const url='/api/projects/'+p.id;
+  assert.equal((await call('PUT',url,p)).status,200);
+  const saved=(await call('GET',url)).body;
+  assert.deepEqual(saved.questions[0].positions,[2,5]);
   const job=await finish((await call('POST',url+'/render',{height:720})).body.job);
   assert.equal(job.state,'done',job.error);
   const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CSV_TEMPLATE, decodeText, matchImageName, MAX_QUESTIONS, newQuestion, questionsFromCsv, sceneList, uid, validateProject } from '../shared/model.js';
-import { guessCsv } from '../shared/templates/guess.js';
-import { templates, popularCsv, sampleScores } from '../shared/templates/registry.js';
+import { avoidCsv } from '../shared/templates/avoid.js';
+import { wordCsv, guessCsv, guessFields } from '../shared/templates/guess.js';
+import { promptHeader, templates, popularCsv, sampleScores } from '../shared/templates/registry.js';
 import { Prompt } from './Prompt.jsx';
 import { api, uploadImage } from './api.js';
 import { IntroPanel, OutroPanel, QuestionPanel, RankPanel, SettingsPanel, ThumbPanel } from './Panels.jsx';
@@ -35,7 +36,7 @@ function Home({ notify }) {
     <main className="home"><h1>Xưởng video đố vui</h1><p>Nhập câu hỏi, xem trước, rồi xuất thành video hoàn chỉnh có giọng đọc.</p>
       <div className="formats">{Object.entries(templates).map(([key,item])=>
         <button key={key} aria-pressed={type===key} onClick={()=>setType(key)}>
-          <strong>{item.label}</strong><small>{key==='guess'?'Một ảnh · Đếm ngược · Bật mí tên':key==='popular'?'Đoán 3–8 đáp án · Lật bảng điểm':'Chọn 1 đáp án đúng · 2–4 lựa chọn'}</small>
+          <strong>{item.label}</strong><small>{key==='avoid'?'Chọn khác người dẫn · Bật mí bằng ảnh':key==='word'?'1–4 hình · Mở sẵn chữ theo từng câu':key==='guess'?'1–4 hình · Không có ô chữ':key==='popular'?'Đoán 3–8 đáp án · Lật bảng điểm':'Chọn 1 đáp án đúng · 2–4 lựa chọn'}</small>
         </button>)}</div>
       <form onSubmit={create}><input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Tên video mới" aria-label="Tên video mới" maxLength={120} /><button>Tạo video</button></form>
       {list && !list.length && <p className="hint">Chưa có video nào. Video mới sẽ có sẵn 4 câu mẫu để bạn thử.</p>}
@@ -109,7 +110,7 @@ function Editor({ project: initial, meta, refresh, notify }) {
   const closeRender = () => { if (dialog.kind === 'scene') render.cancel(); if (dialog.kind === 'scene' || !render.running) render.clear(); setDialog(null); };
 
   const actions = {
-    add: () => { const q = newQuestion(p.guess ? {level:1,options:[]} : p.board ? {options:Array(5).fill(''),scores:[...sampleScores]} : {}); setP(o => ({ ...o, questions: [...o.questions, q] })); setSel(q.id); },
+    add: () => { const q = newQuestion(p.avoid ? {avoid:'',options:[]} : p.guess ? {...guessFields(),...(p.template==='word'?{positions:[]}:{}),level:1,options:[]} : p.board ? {options:Array(5).fill(''),scores:[...sampleScores]} : {}); setP(o => ({ ...o, questions: [...o.questions, q] })); setSel(q.id); },
     copy: i => { const q = { ...p.questions[i], id: uid() }; setP(o => ({ ...o, questions: o.questions.toSpliced(i + 1, 0, q) })); setSel(q.id); },
     move: (i, d) => setP(o => { const a = [...o.questions]; [a[i], a[i + d]] = [a[i + d], a[i]]; return { ...o, questions: a }; }),
     remove: i => { const q = p.questions[i]; setSel((p.questions[i + 1] ?? p.questions[i - 1])?.id ?? 'settings'); setP(o => ({ ...o, questions: o.questions.filter(x => x.id !== q.id) })); notify(`Đã xóa câu ${i + 1}.`, 'info', { label: 'Hoàn tác', run: () => { setP(o => ({ ...o, questions: o.questions.toSpliced(i, 0, q) })); setSel(q.id); } }); },
@@ -121,8 +122,8 @@ function Editor({ project: initial, meta, refresh, notify }) {
     notify((replace ? `Đã thay bằng ${added.length} câu hỏi mới.` : `Đã thêm ${added.length} câu hỏi.`) + cut, 'info', { label: 'Hoàn tác', run: () => { setP(o => ({ ...o, questions: replace ? old : o.questions.filter(q => !ids.has(q.id)) })); setSel(cur => (ids.has(cur) ? old[0]?.id ?? 'settings' : cur)); } });
   };
   const bulk = async files => {
-    const jobs = [...files].map(f => ({ f, m: matchImageName(f.name) })), good = jobs.filter(j => j.m && p.questions[j.m.index]), bad = jobs.length - good.length; let done = 0; const failed = [];
-    for (const { f, m } of good) { notify(`Đang tải ảnh ${++done}/${good.length}…`); const qid = p.questions[m.index].id; try { const a = await uploadImage(p.id, 'image', f); setP(o => ({ ...o, questions: o.questions.map(q => (q.id === qid ? { ...q, [m.slot]: a } : q)) })); } catch { failed.push(f.name); } }
+    const jobs = [...files].map(f => ({ f, m: matchImageName(f.name,p.template) })), good = jobs.filter(j => j.m && p.questions[j.m.index]), bad = jobs.length - good.length; let done = 0; const failed = [];
+    for (const { f, m } of good) { notify(`Đang tải ảnh ${++done}/${good.length}…`); const qid = p.questions[m.index].id; try { const a = await uploadImage(p.id, 'image', f); setP(o => ({ ...o, questions: o.questions.map(q => (q.id === qid ? { ...q, [m.slot]: a, ...(m.count ? {count:Math.max(q.count,m.count)} : {}) } : q)) })); } catch { failed.push(f.name); } }
     const lost = bad + failed.length; notify(`Đã gắn ${good.length - failed.length} ảnh.` + (lost ? ` ${lost} ảnh chưa gắn được: đặt tên theo số câu, ví dụ 12.jpg và 12-dap-an.jpg.` : ''), lost ? 'error' : 'info');
   };
   const props = { project: p, set, notify, flush, meta, openVoices, want: dialog?.want };
@@ -148,17 +149,24 @@ function Editor({ project: initial, meta, refresh, notify }) {
 
 // ---------- dialogs ----------
 function CsvDialog({ type, onClose, onImport }) {
-  const [text, setText] = useState(''), result = useMemo(() => (text.trim() ? questionsFromCsv(text,type) : null), [text,type]), template = useMemo(() => URL.createObjectURL(new Blob([type==='guess'?guessCsv:type==='popular'?popularCsv:CSV_TEMPLATE], { type: 'text/csv' })), []);
+  const [prompt,setPrompt]=useState(null);
+  const [text,setText]=useState('');
+  const result=useMemo(()=>text.trim()?questionsFromCsv(text,type,prompt):null,[text,type,prompt]);
+  const canImport=result?.questions.length && !(prompt && result.errors.length);
+  const template = useMemo(() => URL.createObjectURL(new Blob([type==='avoid'?avoidCsv:type==='word'?wordCsv:type==='guess'?guessCsv:type==='popular'?popularCsv:CSV_TEMPLATE], { type: 'text/csv' })), []);
   const read = async f => f && setText(decodeText(await f.arrayBuffer()));
   return (
     <Dialog title="Nhập câu hỏi" onClose={onClose}>
-      <Prompt type={type} />
-      {type==='guess' && <p>Độ khó 1–4. Sau khi nhập, gắn ảnh theo thứ tự 1.jpg, 2.jpg… và sửa tiêu đề trong Cài đặt chung.</p>}
-      <p>Chọn file CSV, hoặc chép các ô từ Excel / Google Sheets rồi dán vào khung dưới. Dòng đầu là tên cột: <code>{type==='popular'?'cau_hoi;dap_an_1;diem_1;… (3–8 cặp, tổng 100);loi_doc_cau_hoi':templates.classic.header}</code>.</p>
+      <Prompt type={type} onCopy={setPrompt} />
+      {prompt && <div className="row"><small>Đang kiểm tra theo prompt đã chép · {prompt.count} câu</small><button className="link" onClick={()=>setPrompt(null)}>Nhập CSV thông thường</button></div>}
+      {type==='avoid' && <p>Ghi các lựa chọn ngay trong câu hỏi. Cột dap_an là lựa chọn của người dẫn. Sau khi nhập, gắn ảnh bật mí theo số câu: 1.jpg, 2.jpg…</p>}
+      {type==='word' && <p>Trong vi_tri_goi_y, ghi 0 để ẩn hết hoặc ghi vị trí cách nhau bằng dấu cách, đếm từ 1 và bỏ qua khoảng trắng. Ví dụ: Cá ngựa → 1 3 mở C và N.</p>}
+      {(type==='guess'||type==='word') && <p>Điền 1–4 từ khóa hình liên tiếp, bỏ trống hình không dùng. Gắn ảnh theo số câu và vị trí: 1-1.png, 1-2.png… Ảnh thứ nhất cũng nhận 1.jpg. Đổi tiêu đề ở Cài đặt chung.</p>}
+      <p>Chọn file CSV, hoặc chép các ô từ Excel / Google Sheets rồi dán vào khung dưới. Dòng đầu là tên cột: <code>{prompt?promptHeader(type,prompt.amount):type==='popular'?'cau_hoi;dap_an_1;diem_1;… (3–8 cặp, tổng 100);loi_doc_cau_hoi':templates[type].header}</code>.</p>
       <div className="row"><label className="filebtn">Chọn file CSV<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={e => { read(e.target.files[0]); e.target.value = ''; }} /></label><a href={template} download="mau-cau-hoi.csv">Tải file mẫu</a></div>
-      <textarea rows={8} value={text} onChange={e => setText(e.target.value)} aria-label="Dữ liệu câu hỏi" placeholder={type==='guess'?guessCsv:type==='popular'?popularCsv:'cau_hoi,a,b,c,d,dap_an\nHành tinh nào lớn nhất?,Sao Mộc,Sao Thổ,Trái Đất,,A'} spellCheck={false} />
-      {result && <div className="result" role="status"><b>{result.questions.length} câu hợp lệ</b>{result.errors.length > 0 && <ul className="errors">{result.errors.slice(0, 6).map(e => <li key={e}>{e}</li>)}{result.errors.length > 6 && <li>và {result.errors.length - 6} dòng lỗi khác</li>}</ul>}</div>}
-      <footer><button className="ghost" disabled={!result?.questions.length} onClick={() => onImport(result.questions, true)}>Thay toàn bộ câu hiện có</button><button className="primary" disabled={!result?.questions.length} onClick={() => onImport(result.questions, false)}>Thêm vào cuối</button></footer>
+      <textarea rows={8} value={text} onChange={e => setText(e.target.value)} aria-label="Dữ liệu câu hỏi" placeholder={type==='avoid'?avoidCsv:type==='word'?wordCsv:type==='guess'?guessCsv:type==='popular'?popularCsv:'cau_hoi,a,b,c,d,dap_an\nHành tinh nào lớn nhất?,Sao Mộc,Sao Thổ,Trái Đất,,A'} spellCheck={false} />
+      {result && <div className="result" role="status"><b>{prompt && result.errors.length ? "Chưa khớp prompt đã chép" : result.questions.length+" câu hợp lệ"}</b>{result.errors.length > 0 && <ul className="errors">{result.errors.slice(0, 6).map(e => <li key={e}>{e}</li>)}{result.errors.length > 6 && <li>và {result.errors.length - 6} dòng lỗi khác</li>}</ul>}</div>}
+      <footer><button className="ghost" disabled={!canImport} onClick={() => onImport(result.questions, true)}>Thay toàn bộ câu hiện có</button><button className="primary" disabled={!canImport} onClick={() => onImport(result.questions, false)}>Thêm vào cuối</button></footer>
     </Dialog>
   );
 }
