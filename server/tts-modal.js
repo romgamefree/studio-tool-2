@@ -11,6 +11,7 @@ import { changeSettings, needsSetup, readSettings } from './settings.js';
 import { httpError, ROOT } from './store.js';
 
 const NONE = 'Chưa có tài khoản Modal.';
+const CREDIT = 30, LEAST = 3; // USD: what Modal's Starter plan gives an account each month, and how much of it must be left to speak a new line
 
 /** Logins made on this computer with Modal's own command line; read every time, so a new one shows up at once. */
 async function logins() {
@@ -26,19 +27,43 @@ async function accounts() {
 }
 
 const open = ({ id, secret, environment }) => new ModalClient({ tokenId: id, tokenSecret: secret, environment });
-let link = null; // the remote function, looked up once per account and again after a failure or a new deployment
+let link = null; // the connection to the account in use with what was looked up over it; made again after a failure or a new deployment
+const connection = account => (link?.id === account.id ? link : (link = { id: account.id, client: open(account) }));
+const forget = l => { if (link === l) link = null; };
+
+/** The remote function. */
 function reader(account) {
-  if (link?.id !== account.id) link = { id: account.id, speak: open(account).cls.fromName('qa-video-tts', 'Voice').then(c => c.instance()).then(v => v.method('speak')) };
-  return link.speak;
+  const l = connection(account);
+  return (l.speak ??= l.client.cls.fromName('qa-video-tts', 'Voice').then(c => c.instance()).then(v => v.method('speak')).catch(e => { forget(l); throw e; }));
 }
+
+/** What is left of this month's credit, asked again after a minute. Modal only tells what was used, and tells it some minutes late. */
+function credit(account) {
+  const l = connection(account), now = new Date();
+  if (!(now - l.asked < 60000)) {
+    l.asked = now;
+    l.credit = l.client.cpClient.workspaceBillingSummary({ startTimestamp: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) }).then(r => {
+      const left = CREDIT + Number(r.adjustments.Credits) - Number(r.billedCost); if (Number.isNaN(left)) throw new Error('không có số tín dụng đã dùng');
+      return { left: Math.max(0, Math.floor(left * 100 + 1e-6) / 100), of: CREDIT, least: LEAST, renews: r.endTimestamp };
+    }).catch(e => { forget(l); throw unread(e, account.name); });
+  }
+  return l.credit;
+}
+const tooLittle = (name, { left, renews }) => `Tài khoản Modal ${name} còn ${left.toLocaleString('vi-VN', { minimumFractionDigits: 2 })} USD tín dụng, dưới mức ${LEAST} USD nên web không tạo giọng mới. Hãy chọn tài khoản khác, hoặc đợi tín dụng làm mới lúc ${renews.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ngày ${renews.toLocaleDateString('vi-VN')}.`;
 
 /** Modal's error in words that say what to do. */
 function explain(e, token = 'token của tài khoản đang chọn') {
   const m = String(e.message);
   if (e.name === 'NotFoundError' || /is stopped$/.test(m)) return Object.assign(needsSetup('Tài khoản Modal đang chọn chưa cài giọng đọc.'), { deploy: true });
   if (/UNAUTHENTICATED/.test(m)) return needsSetup(`Modal không nhận ${token}. Hãy tạo token mới.`);
+  if (/spend limit/.test(m)) return needsSetup('Tài khoản Modal đang chọn đã chạm giới hạn chi tiêu (spend limit) của tháng. Hãy chọn tài khoản khác, hoặc nâng giới hạn tại modal.com/settings/usage.');
   if (/UNAVAILABLE|DEADLINE_EXCEEDED/.test(m)) return new Error('Không kết nối được Modal. Kiểm tra mạng rồi thử lại.');
   return new Error('Modal báo lỗi: ' + m.slice(0, 300));
+}
+/** Without the number nothing is spoken either: nobody could tell whether the credit is still enough. */
+function unread(e, name) {
+  const m = String(e.message); if (/UNAUTHENTICATED|UNAVAILABLE|DEADLINE_EXCEEDED/.test(m)) return explain(e);
+  return needsSetup(`Không đọc được số tín dụng còn lại của tài khoản Modal ${name} nên web chưa tạo giọng mới. ` + (/PERMISSION_DENIED/.test(m) ? 'Token này không có quyền xem thanh toán (View billing), hãy dùng token của chủ tài khoản.' : `Modal báo: ${m.slice(0, 200)}`));
 }
 
 let install = null; // the latest deployment: { account, since, running, error }
@@ -58,6 +83,7 @@ export const modal = {
 
   async speak(name, text) {
     const { current } = await accounts(); if (!current) throw needsSetup(NONE);
+    const money = await credit(current); if (money.left < LEAST) throw needsSetup(tooLittle(current.name, money));
     const seed = createHash('sha1').update(JSON.stringify([3, name, text])).digest().readUInt32BE(0); // the same line always gets the same reading
     try { return await (await reader(current)).remote([text, name, seed]); } catch (e) { link = null; throw explain(e); }
   },
@@ -66,10 +92,14 @@ export const modal = {
     const { all, current } = await accounts(), info = { account: current?.name ?? null, accounts: all.map(a => ({ name: a.name, added: !!a.added })) };
     if (!current) return { ...info, state: 'setup' };
     const mine = install?.account === current.name ? install : null; if (mine?.running) return { ...info, state: 'busy', seconds: Math.round((Date.now() - mine.since) / 1000) };
-    link = null; // look again: the voice may have been deployed from somewhere else
-    const late = wait(10000, null, { ref: false }).then(() => { throw new Error('UNAVAILABLE'); });
-    try { await Promise.race([reader(current), late]); return { ...info, state: 'ready', message: mine?.error || undefined }; }
-    catch (e) { link = null; const x = explain(e); return { ...info, state: x.deploy ? 'deploy' : 'error', message: mine?.error || (x.deploy ? undefined : x.message) }; }
+    link = null; // look again: the voice may have been deployed, or credit used, from somewhere else
+    const late = wait(10000, null, { ref: false }).then(() => { throw explain(new Error('UNAVAILABLE')); });
+    try {
+      const [money, fault] = await Promise.race([Promise.all([credit(current), reader(current).then(() => null, e => explain(e))]), late]), { renews, ...shown } = money; info.credit = shown;
+      if (money.left < LEAST) return { ...info, state: 'low', message: tooLittle(current.name, money) };
+      if (fault && !fault.deploy) throw fault;
+      return { ...info, state: fault ? 'deploy' : 'ready', message: mine?.error || undefined };
+    } catch (e) { return { ...info, state: 'error', message: e.message }; }
   },
 
   /** Switches to a known account, or adds the one that a pasted token belongs to. */
