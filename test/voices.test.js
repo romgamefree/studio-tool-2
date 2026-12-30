@@ -19,7 +19,7 @@ test('voices: the login of this computer is used, and another speed needs no oth
 
 test('Modal on the page: accounts are added, switched and removed, and the voice is installed with one click', async () => {
   const at = '/api/sources/modal', put = body => call('PUT', at, body), settled = async () => { for (;;) { const s = (await call('GET', at)).body; if (s.state !== 'busy') return s; await new Promise(r => setTimeout(r, 60)); } };
-  assert.deepEqual((await call('GET', at)).body, { account: 'Nha', accounts: [{ name: 'Khac', added: false }, { name: 'Nha', added: false }], state: 'ready' });
+  assert.deepEqual((await call('GET', at)).body, { account: 'Nha', accounts: [{ name: 'Khac', added: false }, { name: 'Nha', added: false }], state: 'ready', credit: { left: 30, of: 30, least: 3 } });
   for (const [token, message] of [['ak-Moi', /as-/], ['hello', /ak-/], ['ak-Sai as-Sai', /không nhận token này/]]) { const r = await put({ token }); assert.equal(r.status, 400); assert.match(r.body.error, message); }
   assert.equal((await put({ account: 'Ai đó' })).status, 400);
 
@@ -32,6 +32,23 @@ test('Modal on the page: accounts are added, switched and removed, and the voice
 
   assert.deepEqual([(await put({ account: 'Khac' })).body.state, (await put({ account: 'Nha' })).body.state], ['deploy', 'ready']); await put({ account: 'Moi' });
   const left = (await call('DELETE', at + '?account=Moi')).body; assert.deepEqual([left.account, left.accounts.length], ['Nha', 2]); assert.equal((await call('POST', '/api/sources/google/deploy')).status, 404); assert.equal((await call('GET', '/api/sources/constructor')).status, 404);
+});
+
+test('Modal credit: below 3 USD nothing new is spoken, and an account that has enough goes on', async () => {
+  const at = '/api/sources/modal', look = async () => (await call('GET', at)).body, use = async account => (await call('PUT', at, { account })).body, spent = (account, what) => fs.writeFile(path.join(dir, 'used-' + account), what), asked = async () => (await fs.readFile(path.join(dir, 'asked'), 'utf8')).trim().split('\n');
+  await spent('Nha', '27.00000000'); let s = await look(); assert.deepEqual([s.state, s.credit.left], ['ready', 3]); const times = (await asked()).length; for (const r of await Promise.all(['Còn đúng ba đô.', 'Câu hai.', 'Câu ba.'].map(t => say(t)))) assert.equal(r.status, 200, r.body.error);
+  assert.equal((await asked()).length, times, 'not asked again for every line'); assert.equal((await asked()).at(-1), new Date().toISOString().slice(0, 7) + '-01T00:00:00.000Z');
+
+  await spent('Nha', '26.51000000 0.50000000'); s = await look(); assert.deepEqual([s.state, s.credit.left], ['low', 2.99], 'what was charged to the card counts too'); assert.match(s.message, /Nha còn 2,99 USD tín dụng, dưới mức 3 USD .*chọn tài khoản khác/);
+  const made = (await calls()).length, refused = await say('Câu mới.'); assert.deepEqual([refused.status, refused.body.setup, refused.body.error], [400, true, s.message]);
+  assert.equal((await say('Còn đúng ba đô.', V, 1.2)).status, 200, 'a line spoken earlier still plays');
+  const id = (await call('POST', '/api/projects', { name: 'Hết tín dụng' })).body.id, job = (await call('POST', `/api/projects/${id}/render`, { height: 720 })).body.job; let j; do { await new Promise(r => setTimeout(r, 60)); j = (await call('GET', `/api/jobs/${job}`)).body; } while (j.state === 'running');
+  assert.deepEqual([j.state, j.setup, j.error], ['error', true, s.message]); assert.equal((await calls()).length, made, 'Modal was not asked to speak');
+
+  await fs.writeFile(path.join(dir, 'on-Khac'), ''); s = await use('Khac'); assert.deepEqual([s.state, s.credit.left], ['ready', 30]); assert.equal((await say('Câu mới.')).status, 200); assert.equal((await calls()).at(-1).account, 'Khac');
+  assert.equal((await use('Nha')).state, 'low'); assert.equal((await say('Câu khác.')).status, 400);
+  for (const [what, message] of [['secret', /quyền xem thanh toán/], ['nothing', /Không đọc được số tín dụng/]]) { await spent('Khac', what); s = await use('Khac'); assert.equal(s.state, 'error'); assert.match(s.message, message); const r = await say('Câu khác.'); assert.deepEqual([r.status, r.body.setup], [400, true]); }
+  await spent('Nha', '0.00000000'); await use('Nha'); const limit = (await say('HẠN MỨC')).body; assert.equal(limit.setup, true); assert.match(limit.error, /giới hạn chi tiêu/);
 });
 
 test('Google on the page: only a key that can speak is kept, and it never leaves this computer', async () => {

@@ -10,15 +10,23 @@ export const V = 'modal:Quỳnh Anh', G = 'google:vi-VN-Chirp3-HD-Achernar', KEY
 
 // `import 'modal'` gives the server this module. The token ak-Nha belongs to the account "Nha", and ak-Sai is refused.
 // An account speaks once it is deployed (a file on-<account>): every line is the prepared recording, and calls are written down.
+// A file used-<account> holds the credit used this month and, after a space, what was charged to the card.
 const MODAL = `import fs from 'node:fs'; import { registerHooks } from 'node:module'; import { setTimeout as wait } from 'node:timers/promises';
   registerHooks({ resolve: (name, context, next) => (name === 'modal' ? { url: import.meta.url, shortCircuit: true } : next(name, context)) });
   const dir = process.env.QA_DATA_DIR; let busy = 0;
   export class ModalClient {
     constructor({ tokenId, tokenSecret }) { this.account = tokenId.slice(3); this.ok = tokenId !== 'ak-Sai' && tokenSecret === 'as-' + this.account; }
     login() { if (!this.ok) throw new Error('/modal.client.ModalClient/AuthTokenGet UNAUTHENTICATED: Token not found'); return this.account; }
-    cpClient = { workspaceNameLookup: async () => ({ username: this.login() }) };
+    cpClient = {
+      workspaceNameLookup: async () => ({ username: this.login() }),
+      workspaceBillingSummary: async ({ startTimestamp: s }) => {
+        const file = dir + '/used-' + this.login(), [used, card = '0.00000000'] = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(' ') : ['0.00000000']; fs.appendFileSync(dir + '/asked', s.toISOString() + '\\n');
+        if (used === 'secret') throw new Error('/modal.client.ModalClient/WorkspaceBillingSummary PERMISSION_DENIED: no access');
+        return { endTimestamp: new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth() + 1, 1)), billedCost: card, adjustments: used === 'nothing' ? {} : { Credits: '-' + used } };
+      },
+    };
     cls = { fromName: async (app, cls) => { if (!fs.existsSync(dir + '/on-' + this.login())) throw Object.assign(new Error('not found'), { name: 'NotFoundError' }); return { instance: async () => ({ method: m => ({ remote: this.remote([app, cls, m].join('/')) }) }) }; } };
-    remote = path => async args => { busy++; fs.appendFileSync(dir + '/calls.jsonl', JSON.stringify({ account: this.account, path, args, busy }) + '\\n'); await wait(20); busy--; if (args[0].includes('LỖI')) throw new Error('Remote error: bad text'); return args[0] === '🙂' ? Buffer.alloc(0) : fs.readFileSync(dir + '/voice.wav'); };
+    remote = path => async args => { busy++; fs.appendFileSync(dir + '/calls.jsonl', JSON.stringify({ account: this.account, path, args, busy }) + '\\n'); await wait(20); busy--; if (args[0].includes('LỖI')) throw new Error('Remote error: bad text'); if (args[0].includes('HẠN MỨC')) throw new Error('Container terminated due to reaching billing cycle spend limit'); return args[0] === '🙂' ? Buffer.alloc(0) : fs.readFileSync(dir + '/voice.wav'); };
   }`;
 // "modal deploy" as the server starts it
 const UVX = `#!/bin/sh

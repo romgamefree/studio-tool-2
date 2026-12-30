@@ -30,7 +30,7 @@ function useSource(id, onChange) {
   return { info, working, error, run };
 }
 
-const STATES = { ready: 'Sẵn sàng', setup: 'Chưa cấu hình', deploy: 'Chưa cài', busy: 'Đang cài', error: 'Có lỗi' };
+const STATES = { ready: 'Sẵn sàng', setup: 'Chưa cấu hình', deploy: 'Chưa cài', busy: 'Đang cài', low: 'Không đủ tín dụng', error: 'Có lỗi' };
 function Card({ title, info, error, children }) {
   return (
     <section className="source" aria-label={title}>
@@ -64,12 +64,13 @@ function ModalCard({ onChange }) {
       {current && <div className="field"><label htmlFor={id}>Tài khoản</label>
         <div className="row"><select id={id} value={info.account} disabled={working || busy} onChange={e => run(api.setSource('modal', { account: e.target.value }))}>{info.accounts.map(a => <option key={a.name} value={a.name}>{a.name}{a.added ? '' : ' (đăng nhập trên máy này)'}</option>)}</select>
           {!adding && <button className="ghost" onClick={() => setAdding(true)}>Thêm</button>}{current.added && !adding && <DeleteButton disabled={working || busy} onConfirm={() => run(api.clearSource('modal', { account: current.name }))} />}</div></div>}
+      {info?.credit && info.state !== 'low' && <p className="hint">Tín dụng tháng này còn <b>{info.credit.left.toLocaleString('vi-VN', { minimumFractionDigits: 2 })} USD</b> trên {info.credit.of} USD. Khi còn dưới {info.credit.least} USD, web không tạo giọng mới.</p>}
       {form && <><SecretForm label="Token của tài khoản Modal" placeholder="Dán cả Token ID và Token Secret" button="Thêm" working={working} onSave={async token => { const ok = await run(api.setSource('modal', { token })); if (ok) setAdding(false); return ok; }} onCancel={current && (() => setAdding(false))} />
         <p className="hint">Tạo token tại <Out href="https://modal.com/settings/tokens">modal.com/settings/tokens</Out>, rồi dán cả hai chuỗi <code>ak-…</code> và <code>as-…</code>, hoặc dán nguyên dòng lệnh Modal đưa.</p></>}
       {info?.state === 'deploy' && !adding && <div className="row"><button className="primary" disabled={working} onClick={() => run(api.deploySource('modal'))}>Cài lên Modal</button><span className="hint">Chỉ cần một lần cho mỗi tài khoản, khoảng 1–2 phút.</span></div>}
       {busy && <div className="progress"><progress /><span>Đang cài lên tài khoản {info.account}, {clock(info.seconds)}. Bạn có thể đóng cửa sổ này.</span></div>}
       {info?.state === 'ready' && !adding && <p className="hint">Câu đầu tiên sau một lúc nghỉ phải chờ khoảng 10 giây. <button className="link" disabled={working} onClick={() => run(api.deploySource('modal'))}>Cài lại giọng đọc</button></p>}
-      {info?.state === 'error' && !adding && <button className="link" disabled={working} onClick={() => run(api.source('modal'))}>Thử lại</button>}
+      {['low', 'error'].includes(info?.state) && !adding && <button className="link" disabled={working} onClick={() => run(api.source('modal'))}>{info.state === 'low' ? 'Kiểm tra lại' : 'Thử lại'}</button>}
     </Card>
   );
 }

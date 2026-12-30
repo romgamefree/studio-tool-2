@@ -72,6 +72,12 @@ Model là [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-
 
 Có thể thêm nhiều tài khoản và đổi qua lại lúc nào cũng được. Câu đã đọc bằng tài khoản này không phải đọc lại bằng tài khoản kia.
 
+**Giới hạn 3 USD:** khi tài khoản đang chọn còn dưới 3 USD tín dụng trong tháng, web báo lỗi và không tạo giọng mới. Đổi sang tài khoản còn đủ thì tạo tiếp được ngay. Câu đã đọc rồi vẫn nghe và xuất video bình thường.
+
+- Số còn lại hiện trong khung **Model trên Modal**. Web tính bằng 30 USD mỗi tháng của gói Starter trừ phần đã dùng. Gói khác thì sửa `CREDIT` trong `server/tts-modal.js`; muốn đổi mức 3 USD thì sửa `LEAST` ở cùng dòng.
+- Modal cập nhật số đã dùng chậm vài phút, nên số trên web có thể cao hơn thực tế một chút.
+- Token phải có quyền xem thanh toán. Token của chủ tài khoản có sẵn quyền này. Không đọc được số còn lại thì web cũng không tạo giọng mới.
+
 ### Google Cloud
 
 Dán khóa vào ô **Khóa API**. Các bước lấy khóa nằm trong mục **Cách lấy khóa** ngay dưới ô đó. Khóa phải tạo trong Google Cloud Console; khóa của Google AI Studio (bắt đầu bằng `AQ.`) chỉ dùng được cho Gemini.
@@ -104,7 +110,7 @@ Xóa thư mục `cache` lúc nào cũng được khi cần thêm dung lượng, 
 
 ```bash
 npm run dev     # tự tải lại khi sửa giao diện
-npm test        # 28 bài kiểm thử, gồm một lần xuất video thật
+npm test        # 29 bài kiểm thử, gồm một lần xuất video thật
 ```
 
 - `shared/`: mô hình dữ liệu, dòng thời gian và phần vẽ từng cảnh. Trình duyệt và máy chủ dùng chung nên bản xem trước giống video xuất ra.
