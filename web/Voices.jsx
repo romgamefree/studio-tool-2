@@ -7,6 +7,7 @@ export function VoiceDialog({ onChange, onClose }) {
   return (
     <Dialog title="Cấu hình giọng đọc" onClose={onClose}>
       <p className="hint">Dùng chung cho mọi video. Khóa và token chỉ lưu trên máy này.</p>
+      <LocalCard onChange={onChange} />
       <ModalCard onChange={onChange} />
       <GoogleCard onChange={onChange} />
     </Dialog>
@@ -39,6 +40,26 @@ function Card({ title, info, error, children }) {
       {(error || info?.message) && <p className="error" role="alert">{error || info.message}</p>}
     </section>
   );
+}
+
+function LocalCard({onChange}) {
+  const {info,working,error,run}=useSource('local',onChange);
+  const [threads,setThreads]=useState(null);
+  const n=threads ?? info?.threads;
+  return <Card title="VieNeu Local" info={info} error={error}>
+    <p>Chạy trên CPU của máy, không dùng tín dụng Modal hay khóa Google.</p>
+    {info?.state==='ready' && <>
+      <label className="field">ONNX · {info.count} giọng Việt · {n} luồng CPU
+        <input type="range" min={1} max={info.maxThreads} value={n} disabled={working} onChange={e=>setThreads(+e.target.value)}/>
+      </label>
+      <div className="row">
+        <button disabled={working || n===info.threads} onClick={()=>run(api.setSource('local',{threads:n}))}>{working?'Đang nạp…':'Áp dụng'}</button>
+        <button className="link" disabled={working} onClick={()=>run(api.source('local'),false)}>Cập nhật thống kê</button>
+      </div>
+      <small>{info.stats ? 'Lần tạo mới nhất: '+info.stats.seconds.toFixed(1)+' giây âm thanh trong '+info.stats.elapsed.toFixed(2)+' giây · '+(info.stats.seconds/info.stats.elapsed).toFixed(1)+'× thời gian thực.' : 'Chưa tạo câu mới trong phiên này. Phát từ cache không tính vào tốc độ.'}</small>
+    </>}
+    {info && info.state!=='ready' && <button disabled={working} onClick={()=>run(api.setSource('local',{threads:n}))}>Thử nạp lại</button>}
+  </Card>;
 }
 
 /** A key or token. It is masked by CSS, because the browser would offer to save a real password field. */

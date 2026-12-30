@@ -197,6 +197,7 @@ export function SettingsPanel({ project, set, meta, notify, openVoices, want }) 
       <div className="segments" role="radiogroup" aria-label="Nguồn giọng">{meta.sources.map(s => <button key={s.id} role="radio" aria-checked={s === source} onClick={() => s !== source && switchTo(s)}>{s.name}</button>)}</div></div>
     {source.ready ? <><div className="field"><label htmlFor="voice">Giọng</label>
       <select id="voice" value={current.id} onChange={e => choose(meta.voices.find(v => v.id === e.target.value))}>{current.missing && <option value={current.id}>{current.label} · không còn nữa</option>}{[...Map.groupBy(choices, v => v.group)].map(([name, list]) => <optgroup key={name} label={name}>{list.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</optgroup>)}</select></div>
+      {source.id==='local' && <small>ONNX trên máy · Không cần Internet. Bấm Cấu hình để chỉnh luồng CPU và xem tốc độ.</small>}
       <button className="ghost" onClick={listen} disabled={trying || current.missing}>{trying ? 'Đang tạo giọng…' : 'Nghe thử'}</button></>
       : <div className="notice">{source.error} <button className="link" onClick={() => openVoices(source.id)}>Cấu hình ngay</button></div>}
     <Range label="Tốc độ đọc" min={0.6} max={1.6} step={0.05} value={voice.rate} onChange={n => set(['voice', 'rate'], n)} show={n => `${n.toFixed(2)}×`} />

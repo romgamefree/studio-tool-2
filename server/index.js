@@ -52,7 +52,7 @@ api.post('/projects/:id/assets', async (q, res) => {
 const source = q => SOURCES.find(s => s.id === q.params.source) ?? (() => { throw httpError(404, 'Không có nguồn giọng này.'); })();
 api.get('/sources/:source', async (q, res) => res.json(await source(q).status()));
 api.put('/sources/:source', json, async (q, res) => { await source(q).connect(q.body ?? {}); res.json(await source(q).status()); });
-api.delete('/sources/:source', async (q, res) => { await source(q).disconnect(q.query); res.json(await source(q).status()); });
+api.delete('/sources/:source', async (q, res) => { if (!source(q).disconnect) throw httpError(404, 'Không có tài khoản cần xóa.'); await source(q).disconnect(q.query); res.json(await source(q).status()); });
 api.post('/sources/:source/deploy', async (q, res) => { if (!source(q).deploy) throw httpError(404, 'Nguồn giọng này không cần cài.'); await source(q).deploy(); res.json(await source(q).status()); });
 
 api.post('/tts', json, async (q, res) => {
@@ -99,4 +99,5 @@ app.use((e, _q, res, _n) => { const status = e.status ?? e.statusCode ?? 500; if
 try { await Promise.all([run('ffmpeg', ['-version']), run('ffprobe', ['-version'])]); } catch (e) { console.error(`${e.message}\nCài bằng lệnh: brew install ffmpeg`); process.exit(1); }
 const server = app.listen(PORT, HOST, () => console.log(`Mở trình duyệt tại http://localhost:${PORT}`));
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Cổng ${PORT} đang được dùng. Thử: PORT=5179 npm start` : e.message); process.exit(1); });
+SOURCES.find(s=>s.id==='local')?.ready().catch(e=>console.warn('VieNeu Local:',e.message));
 defaultMedia().catch(e => console.error('Không chuẩn bị được nền mặc định:', e.message));

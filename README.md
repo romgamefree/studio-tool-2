@@ -90,7 +90,23 @@ File tải từ trang khác (Vecteezy, YouTube Audio Library...) có điều ki�
 
 ## Giọng đọc
 
-Có hai nguồn giọng, đều cấu hình trên web: bấm **Cấu hình giọng đọc** ở trang chủ, hoặc **Cấu hình** trong **Cài đặt chung → Giọng đọc**. Cần ít nhất một nguồn. Mỗi video chọn nguồn và giọng riêng.
+Có ba nguồn giọng, đều cấu hình trên web: bấm **Cấu hình giọng đọc** ở trang chủ, hoặc **Cấu hình** trong **Cài đặt chung → Giọng đọc**. Cần ít nhất một nguồn. Mỗi video chọn nguồn và giọng riêng.
+
+### VieNeu Local (CPU, không cần tài khoản)
+
+Trên Mac, cài uv nếu chưa có (brew install uv). Chạy một lần trong thư mục dự án với Internet:
+
+~~~bash
+uv venv .venv --python 3.12
+uv pip install "vieneu==3.9.2" soundfile
+.venv/bin/python -c 'from vieneu import Vieneu; Vieneu(backend="onnx", threads=4).infer("Xin chào.", voice="Quỳnh Anh")'
+~~~
+
+Nếu đã chạy thử thành công thì bỏ qua bước này. Khởi động lại bằng **npm start**. Máy chủ tự nạp model từ cache ở chế độ offline, giữ trong RAM và đọc lần lượt từng câu. Dự án chưa chọn giọng ưu tiên Local khi có sẵn. Với video đã chọn Modal hoặc Google, vào **Cài đặt chung → Giọng đọc → VieNeu Local**, chọn giọng và bấm **Nghe thử**.
+
+Trong **Cấu hình giọng đọc → VieNeu Local**, chỉnh số luồng (mặc định tối đa 4) rồi **Áp dụng** để nạp lại model. Thống kê chỉ đo lần tổng hợp mới nhất, không gồm đọc từ cache hay xử lý tốc độ. Local dùng cache riêng, đổi tốc độ không cần tổng hợp lại. Không cần cài Modal cho chế độ này.
+
+### Nguồn giọng đám mây
 
 | | Model trên Modal | Google Cloud |
 |---|---|---|

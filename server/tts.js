@@ -6,22 +6,24 @@ import { cleanSpeech, decodeAudio, RATE, readWav, wavBuffer } from './media.js';
 import { needsSetup } from './settings.js';
 import { DATA } from './store.js';
 import { google } from './tts-google.js';
+import { localVoice } from './tts-local.js';
 import { modal } from './tts-modal.js';
 import { pickVoice } from '../shared/model.js';
 
-/** The sources, the preferred one first. To add one: a module like these two, its name here, and a card in web/Voices.jsx. */
-export const SOURCES = [modal, google];
+/** The sources, the preferred one first. To add one: a module like these, its name here, and a card in web/Voices.jsx. */
+export const SOURCES = process.env.QA_DISABLE_LOCAL === '1' ? [modal, google] : [localVoice, modal, google];
 export const TTS_DIR = path.join(DATA, 'cache', 'tts');
 
 /** Every source with its voices; one that is not set up has none and says what is missing. */
-export const listSources = () => Promise.all(SOURCES.map(async ({ id, name, missing, ready, voices }) => {
+export const listSources = (sources = SOURCES) => Promise.all(sources.map(async ({ id, name, missing, ready, voices }) => {
   try { return await ready() ? { id, name, ready: true, voices: await voices() } : { id, name, ready: false, error: missing, voices: [] }; }
   catch (e) { return { id, name, ready: false, error: e.message, voices: [] }; }
 }));
 
 /** The voice a project uses. A chosen voice that cannot be used is reported, never swapped for another one silently. */
 export async function resolveVoice(voice) {
-  const sources = await listSources(), v = pickVoice(voice, sources.flatMap(s => s.voices)), source = sources.find(s => s.id === v?.source);
+  const selected = voice.id && SOURCES.find(s => voice.id.startsWith(s.id + ':'));
+  const sources = await listSources(selected ? [selected] : SOURCES), v = pickVoice(voice, sources.flatMap(s => s.voices)), source = sources.find(s => s.id === v?.source);
   if (!v) throw needsSetup('Chưa có giọng đọc nào.');
   if (v.missing) throw source && !source.ready ? needsSetup(source.error) : new Error(`Giọng "${v.label}" không còn nữa. Hãy chọn giọng khác trong Cài đặt chung.`);
   return v;
