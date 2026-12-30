@@ -17,7 +17,38 @@ Mở <http://localhost:5178>. Giữ cửa sổ dòng lệnh mở trong lúc làm
 
 Nếu cổng 5178 đang bận: `PORT=5179 npm start`.
 
-## Nhập nhiều câu một lúc
+## Chọn mẫu video
+
+Ở trang chủ, chọn **Trắc nghiệm**, **Popular Answers** hoặc **Đoán qua hình ảnh** trước khi bấm **Tạo video**. Dự án cũ vẫn dùng mẫu trắc nghiệm.
+
+Trong cả hai mẫu, mở **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT**. Điền chủ đề, số câu, đối tượng và ngôn ngữ, bấm **Copy prompt** rồi dán vào ChatGPT. Chép kết quả gồm cả dòng tên cột vào ô dữ liệu. Kiểm tra lỗi trước khi thay câu mẫu hoặc thêm vào cuối. Ngôn ngữ prompt chỉ áp dụng cho nội dung: chọn giọng tương ứng và chỉnh tiêu đề, intro, chấm điểm, outro trong dự án.
+
+### Đoán qua hình ảnh
+
+Bốn lá cờ chỉ là ví dụ. Trong **Cài đặt chung → Tiêu đề chung**, nhập “Đoán tên trái cây”, “Đây là con gì?” hoặc tên chủ đề khác. Bạn có thể ẩn thang độ khó hoặc dùng nhãn tiếng Anh.
+
+Dùng **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT** hoặc dán:
+
+~~~csv
+dap_an;do_kho;loi_doc_cau_hoi;loi_doc_dap_an
+Dưa hấu;1;;Đây là quả dưa hấu!
+Măng cụt;2;Bạn nhận ra quả này không?;
+~~~
+
+Chỉ bắt buộc cột dap_an. Độ khó 1–4: dễ, trung bình, khó, cực khó. Nếu bỏ lời đọc, video chỉ đếm giờ rồi đọc tên đáp án. Sau khi nhập, chọn **Gắn ảnh hàng loạt** với 1.jpg, 2.jpg… theo số câu hoặc thả ảnh vào từng câu. Ảnh 1-dap-an.jpg thay thế ảnh đầu khi hết giờ nếu có. Giữ nguyên tỉ lệ ảnh, kể cả ảnh dọc. Cần đủ ảnh gợi ý và đáp án để xuất.
+
+### Popular Answers
+
+Mỗi câu có 3–8 đáp án khác nhau, mỗi đáp án có điểm nguyên dương, tổng 100. Ví dụ:
+
+~~~csv
+cau_hoi;dap_an_1;diem_1;dap_an_2;diem_2;dap_an_3;diem_3;loi_doc_cau_hoi
+Bạn thường mang gì khi ra khỏi nhà?;Điện thoại;50;Ví;30;Chìa khóa;20;
+~~~
+
+Thêm cặp cột đến dap_an_8;diem_8 nếu cần. Có thể bỏ cột lời đọc hoặc để trống. Video xếp điểm giảm dần, chờ hết thời gian suy nghĩ rồi lật từng ô. Người xem tự cộng điểm đoán trúng. Trong **Cài đặt chung**, chỉnh số ô tối thiểu, thứ tự mở, âm thanh, đọc điểm và nhịp lật. Khoảng cách sẽ tự tăng nếu lời đọc dài. Giữ nhãn **Điểm mô phỏng** khi dùng số do AI tạo.
+
+## Nhập nhiều câu một lúc (trắc nghiệm)
 
 Bấm **Nhập từ CSV hoặc Excel**, rồi chọn file CSV hoặc dán thẳng các ô chép từ Excel / Google Sheets. Dòng đầu là tên cột:
 
@@ -31,6 +62,12 @@ Bấm **Nhập từ CSV hoặc Excel**, rồi chọn file CSV hoặc dán thẳn
 | `loi_doc_cau_hoi` | không | Lời đọc câu hỏi, dùng khi giọng đọc sai tên riêng hoặc số |
 
 Trong hộp thoại nhập có sẵn nút tải file mẫu.
+
+## Thanh đếm ngược
+
+Trong **Cài đặt chung → Thanh đếm ngược**, chọn Liền màu, Sọc chuyển động, Pin phân đoạn hoặc Ánh sáng neon. Đặt màu chính, màu cảnh báo (22% thời gian cuối) và bật/tắt số giây. Các lựa chọn áp dụng cho mọi câu trong video.
+
+Ở **Hình chạy theo thanh**, chọn tia chớp, ngôi sao hoặc **Ảnh của bạn**, rồi thả PNG, JPG hoặc WebP. Nên dùng PNG trong suốt. Kéo thanh kích thước để chỉnh hình. Chọn **Không dùng** để ẩn hình. Bấm **Lúc hỏi** và kéo thanh thời gian để kiểm tra trước khi xuất.
 
 ## Gắn ảnh hàng loạt
 

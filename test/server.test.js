@@ -65,3 +65,46 @@ test('a voice failure or a cancel ends the job and frees the queue', async () =>
   p.questions[0].text = ''; await call('PUT', `/api/projects/${id}`, p); assert.equal((await call('POST', `/api/projects/${id}/render`, { height: 720 })).status, 400);
   assert.equal((await call('DELETE', `/api/projects/${id}`)).status, 200); assert.equal((await call('GET', `/api/projects/${id}`)).status, 404); assert.equal((await fs.readdir(path.join(dir, 'trash'))).length, 1);
 });
+
+test('Popular Answers: persist eight answers, preview all nine lines and export MP4', async () => {
+  const p = (await call('POST','/api/projects',{name:'Bảng điểm',template:'popular'})).body;
+  assert.equal(p.template,'popular');
+  p.intro.on=p.rank.on=p.outro.on=false;
+  p.voice.id=V;
+  p.questions.length=1;
+  const q=p.questions[0];
+  q.options.push('Mít','Lê','Ổi');
+  q.scores=[25,20,15,12,10,8,6,4];
+  Object.assign(p.timing,{think:3,hold:1.5});
+  p.board.gap=.5;
+  const url='/api/projects/'+p.id;
+  assert.equal((await call('PUT',url,p)).status,200);
+  const input=sceneInput((await call('GET',url)).body,q.id);
+  const {lines}=(await call('POST','/api/tts',{voice:p.voice,lines:input.say})).body;
+  assert.equal(Object.keys(lines).length,9);
+  const job=await finish((await call('POST',url+'/render',{height:720})).body.job);
+  assert.equal(job.state,'done',job.error);
+  const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));
+  assert.ok(info.video.height===720 && info.audio);
+});
+
+test('image quiz: default pictures, saved settings and real MP4 export', async ()=>{
+  const p=(await call('POST','/api/projects',{name:'Nhìn hình',template:'guess'})).body;
+  assert.equal(p.template,'guess');
+  assert.ok(p.questions.every(q=>q.image && q.text));
+  p.questions=p.questions.slice(-1);
+  p.intro.on=p.rank.on=p.outro.on=false;
+  p.voice.id=V;
+  p.timing.think=3;
+  p.guess.title='Guess The Flag';
+  Object.assign(p.progress,{style:'cells',marker:'image',image:p.questions[0].image,size:70});
+  const url='/api/projects/'+p.id;
+  assert.equal((await call('PUT',url,p)).status,200);
+  const saved=(await call('GET',url)).body;
+  assert.equal(saved.guess.title,p.guess.title);
+  assert.deepEqual(saved.progress,p.progress);
+  const job=await finish((await call('POST',url+'/render',{height:720})).body.job);
+  assert.equal(job.state,'done',job.error);
+  const info=await probe(path.join(dir,'projects',p.id,'output',job.result.video));
+  assert.ok(info.video.height===720 && info.audio);
+});

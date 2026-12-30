@@ -190,9 +190,21 @@ dialog::backdrop { background: rgba(20, 16, 60, .5); }
 
 @media (max-width: 1080px) {
   .editor { height: auto; grid: 'top' 'main' 'nav' 'aside' / minmax(0, 1fr); }
-  .editor > main { padding: 14px; position: sticky; top: 0; z-index: 2; background: var(--page); }
+  .editor > main { padding: 14px; background: var(--page); }
   nav, aside { border: 0; border-top: 1px solid var(--line); }
   nav .scenes { max-height: 300px; }
   .top { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) { .scene, button { transition: background-color .12s; } }
+
+.formats, .promptFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.formats { width:100%; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); }
+.formats button { display:grid; gap:6px; padding:18px; text-align:left; background:transparent; color:inherit; border:2px solid var(--line); }
+.formats strong { font-size:17px; }
+.formats button[aria-pressed=true] { border-color:#8062ea; background:#8862ee18; }
+.promptFields label { display:grid; gap:4px; }
+.promptFields input, .scoreRow input { width:100%; min-width:0; padding:9px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; }
+.scoreRow { display:grid; grid-template-columns:18px minmax(0,1fr) 68px 28px; gap:6px; align-items:center; margin-bottom:8px; }
+.scoreRow button { padding:4px; }
+.segments.barStyles { display:grid; grid-template-columns:1fr 1fr; }
+.field input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:white; cursor:pointer; }

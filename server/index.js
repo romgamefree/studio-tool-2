@@ -30,7 +30,7 @@ api.get('/meta', async (_q, res) => {
   res.json({ sources: sources.map(({ voices, ...s }) => s), voices: sources.flatMap(s => s.voices), mac: process.platform === 'darwin', transition: { inSec: d.transition.inSec, outSec: d.transition.outSec } });
 });
 api.get('/projects', async (_q, res) => res.json(await listProjects()));
-api.post('/projects', json, async (q, res) => res.json(await createProject(String(q.body?.name ?? ''))));
+api.post('/projects', json, async (q, res) => res.json(await createProject(String(q.body?.name ?? ''), q.body?.template)));
 api.get('/projects/:id', async (q, res) => res.json(await readProject(q.params.id)));
 api.put('/projects/:id', json, async (q, res) => res.json({ rev: await saveProject(q.params.id, q.body) }));
 api.delete('/projects/:id', async (q, res) => { if (activeJob()?.projectId === q.params.id) throw httpError(409, 'Dự án đang được xuất, chưa xóa được.'); await trashProject(q.params.id); res.json({ ok: true }); });
@@ -56,7 +56,7 @@ api.delete('/sources/:source', async (q, res) => { await source(q).disconnect(q.
 api.post('/sources/:source/deploy', async (q, res) => { if (!source(q).deploy) throw httpError(404, 'Nguồn giọng này không cần cài.'); await source(q).deploy(); res.json(await source(q).status()); });
 
 api.post('/tts', json, async (q, res) => {
-  const v = q.body?.voice ?? {}, voice = { id: String(v.id ?? ''), lang: String(v.lang ?? 'vi-VN'), rate: Math.min(1.6, Math.max(.6, +v.rate || 1)) }, lines = Object.entries(q.body?.lines ?? {}).filter(([, t]) => typeof t === 'string' && t.trim()).slice(0, 5);
+  const v = q.body?.voice ?? {}, voice = { id: String(v.id ?? ''), lang: String(v.lang ?? 'vi-VN'), rate: Math.min(1.6, Math.max(.6, +v.rate || 1)) }, lines = Object.entries(q.body?.lines ?? {}).filter(([, t]) => typeof t === 'string' && t.trim()).slice(0, 9);
   const found = await resolveVoice(voice), spoken = {};
   // one line after another: a preview then keeps a single Modal container busy instead of starting three
   for (const [k, t] of lines) { const s = await speak({ ...voice, id: found.id }, t.slice(0, 600)); spoken[k] = { url: `/files/tts/${s.hash}.wav`, duration: s.duration }; }

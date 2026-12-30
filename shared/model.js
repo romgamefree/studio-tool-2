@@ -1,3 +1,6 @@
+import { progressDefaults, progressStyles, markers } from './progress.js';
+import { parseGuess } from './templates/guess.js';
+import { samples, sampleScores, parsePopular, scoreError } from './templates/registry.js';
 // Project model shared by the browser, the server and the tests. No DOM or Node APIs here.
 
 /** Hue offsets applied to the background video; question i uses PALETTE[i % length]. */
@@ -22,7 +25,8 @@ const SAMPLES = [
 
 const CHANNEL = 'TÊN KÊNH';
 
-export const defaultProject = (name = 'Video đố vui') => ({
+const classicProject = (name = 'Video đố vui') => ({
+  template: 'classic',
   name,
   rev: 0,
   channel: { name: CHANNEL, logo: null },
@@ -45,6 +49,30 @@ export const defaultProject = (name = 'Video đố vui') => ({
   questions: SAMPLES.map(([text, options, answer, say]) => newQuestion({ text, options, answer, say })),
 });
 
+export function defaultProject(name, template) {
+  const p = classicProject(name);
+  p.progress=progressDefaults(template ?? 'classic');
+  if (template === 'guess') {
+    p.template='guess';
+    p.guess={title:'Đoán quốc kỳ',showLevels:true,english:false};
+    p.questions=[1,2,3,4].map(level=>newQuestion({level,options:[]}));
+    p.timing.think=6;
+    p.intro.line1='NHÌN HÌNH'; p.intro.line2='ĐOÁN TÊN';
+    p.intro.say1='Bạn có nhận ra những hình ảnh sau đây không?';
+    Object.assign(p.thumb,{line1:'NHÌN HÌNH',line2:'ĐOÁN TÊN',template:2});
+    return p;
+  }
+  if (template !== 'popular') return p;
+  p.template = template;
+  p.board = { title: 'ĐOÁN ĐÁP ÁN PHỔ BIẾN NHẤT', gap: 1.5, flip: .4, reverse: false, readScores: false, simulated: true, slots: 8, sound: true };
+  p.questions = samples.map(([text,...options])=>newQuestion({text,options,scores:[...sampleScores]}));
+  p.intro = { on:true, line1:'ĐOÁN ĐÁP ÁN', line2:'PHỔ BIẾN NHẤT', pills:['{s} GIÂY MỖI CÂU','100 ĐIỂM MỖI CÂU','{n} CÂU HỎI'], say1:'Bạn có đoán được những đáp án phổ biến nhất không?', say2:'Bạn có {s} giây. Hãy cộng điểm của các đáp án bạn đoán trúng!' };
+  p.rank.footer='Bình luận tổng điểm của bạn!';
+  p.rank.say='Bạn được bao nhiêu điểm? Bình luận bên dưới nhé!';
+  Object.assign(p.thumb,{line1:'ĐOÁN ĐÁP ÁN',line2:'PHỔ BIẾN NHẤT',template:2});
+  return p;
+}
+
 // ---------- normalising untrusted input ----------
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const str = (v, max, d = '') => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : d).normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, max);
@@ -54,14 +82,22 @@ const image = v => (/^(img|logo)-[a-f0-9]{12}\.(png|jpg|webp)$/.test(obj(v).file
 const warnings = v => (Array.isArray(v) ? v.slice(0, 5).map(w => str(w, 300)) : []);
 
 export function normalizeProject(raw) {
-  const r = obj(raw), d = defaultProject();
+  const r = obj(raw), popular = r.template === 'popular', d = defaultProject(undefined,r.template), board = obj(r.board), guess = obj(r.guess);
+  const bar=obj(r.progress), defaults=d.progress;
+  const color=(key)=>typeof bar[key]==='string' && /^#[0-9a-f]{6}$/i.test(bar[key]) ? bar[key] : defaults[key];
   const ch = obj(r.channel), vo = obj(r.voice), ti = obj(r.timing), me = obj(r.media), i = obj(r.intro), k = obj(r.rank), o = obj(r.outro), th = obj(r.thumb);
   const list = (v, def, n, max) => Array.from({ length: n }, (_, j) => str(Array.isArray(v) ? v[j] : undefined, max, Array.isArray(v) ? '' : def[j]));
   const bg = obj(me.background), tr = obj(me.transition), mu = obj(me.music);
   const questions = (Array.isArray(r.questions) ? r.questions : []).slice(0, MAX_QUESTIONS).map(q0 => {
-    const q = obj(q0), options = (Array.isArray(q.options) ? q.options : []).slice(0, MAX_OPTIONS).map(s => str(s, 80));
-    while (options.length < MIN_OPTIONS) options.push('');
+    const q = obj(q0), options = (Array.isArray(q.options) ? q.options : []).slice(0, popular ? 8 : MAX_OPTIONS).map(s => str(s, 80));
+    if (d.guess) return newQuestion({
+      id: typeof q.id==='string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(),
+      text:str(q.text,100), level:Math.round(num(q.level,1,4,1)), options:[],
+      image:image(q.image), answerImage:image(q.answerImage), ask:str(q.ask,400), say:str(q.say,400)
+    });
+    while (options.length < (popular ? 3 : MIN_OPTIONS)) options.push('');
     return {
+      ...(popular ? { scores: options.map((_,j)=>num(q.scores?.[j],0,100,0)) } : {}),
       id: typeof q.id === 'string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(), text: str(q.text, 200), options, answer: Math.round(num(q.answer, 0, options.length - 1, 0)),
       image: image(q.image), answerImage: image(q.answerImage), ask: str(q.ask, 400), say: str(q.say, 400),
     };
@@ -70,6 +106,19 @@ export function normalizeProject(raw) {
   for (const q of questions) { if (seen.has(q.id)) q.id = uid(); seen.add(q.id); }
   const palette = (Array.isArray(r.palette) ? r.palette : d.palette).slice(0, 12).map(h => Math.round(num(h, 0, 359, 0)));
   return {
+    template: d.template,
+    progress:{
+      style:typeof bar.style==='string' && Object.hasOwn(progressStyles,bar.style)?bar.style:defaults.style,
+      marker:typeof bar.marker==='string' && Object.hasOwn(markers,bar.marker)?bar.marker:defaults.marker,
+      size:num(bar.size,28,70,defaults.size), seconds:bool(bar.seconds,defaults.seconds),
+      color:color('color'), warning:color('warning'), image:image(bar.image),
+    },
+    ...(d.guess ? {guess:{title:str(guess.title,100,d.guess.title),showLevels:bool(guess.showLevels,true),english:bool(guess.english,false)}} : {}),
+    ...(popular ? { board: {
+      title: str(board.title,70,d.board.title), gap:num(board.gap,.5,5,1.5), flip:num(board.flip,.2,.8,.4),
+      slots:Math.round(num(board.slots,3,8,8)), reverse:bool(board.reverse,false), readScores:bool(board.readScores,false),
+      simulated:bool(board.simulated,true), sound:bool(board.sound,true)
+    } } : {}),
     name: str(r.name, 120, d.name).trim() || d.name,
     rev: Math.round(num(r.rev, 0, 1e9, 0)),
     channel: { name: str(ch.name, 40, d.channel.name), logo: image(ch.logo) },
@@ -116,7 +165,17 @@ export function validateProject(p) {
   if (p.outro.on && !p.channel.logo) add('warn', 'settings', 'Chưa có logo nên outro đang hiện chữ "LOGO".');
   p.questions.forEach((q, i) => {
     const at = `Câu ${i + 1}: `;
+    if (p.guess) {
+      if (!q.text.trim()) add('error',q.id,at+'chưa nhập đáp án.');
+      if (!q.image) add('error',q.id,at+'chưa gắn ảnh gợi ý.');
+      return;
+    }
     if (!q.text.trim()) add('error', q.id, at + 'chưa nhập câu hỏi.');
+    if (p.template === 'popular') {
+      const error = scoreError(q.options,q.scores);
+      if (error) add('error',q.id,at+error);
+      return;
+    }
     const blank = q.options.map((o, j) => (o.trim() ? '' : LETTERS[j])).filter(Boolean);
     if (blank.length) add('error', q.id, at + `đáp án ${blank.join(', ')} đang trống.`);
     const keys = q.options.map(o => o.trim().toLocaleLowerCase('vi')).filter(Boolean);
@@ -155,7 +214,9 @@ export function parseCsv(text) {
 }
 
 /** Turns CSV or cells pasted from a spreadsheet into questions, plus a message per rejected row. */
-export function questionsFromCsv(text) {
+export function questionsFromCsv(text, template = 'classic') {
+  if (template === 'guess') return parseGuess(parseCsv(text),newQuestion);
+  if (template === 'popular') return parsePopular(parseCsv(text),newQuestion);
   const [head, ...rows] = parseCsv(text);
   if (!head) return { questions: [], errors: ['Chưa có dữ liệu.'] };
   const col = {};

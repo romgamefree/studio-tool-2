@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultProject, normalizeProject, questionsFromCsv, validateProject } from '../shared/model.js';
+import { guessCsv, guessHeader } from '../shared/templates/guess.js';
+import { makePrompt } from '../shared/templates/registry.js';
+import { buildScene, sceneInput } from '../shared/scenes.js';
+
+test('image quiz: import, validate, preserve optional narration and hide answer until reveal',()=>{
+  const p=defaultProject('Trái cây','guess');
+  const parsed=questionsFromCsv(guessCsv,'guess');
+  assert.deepEqual(parsed.errors,[]);
+  assert.deepEqual(parsed.questions.map(q=>q.level),[1,2,3,4]);
+  assert.ok(makePrompt('guess','Quả',4,'Tiếng Việt','Trẻ em').endsWith(guessHeader));
+  assert.equal(questionsFromCsv('dap_an;do_kho\nTáo;5','guess').errors.length,1);
+  p.questions=parsed.questions.slice(0,1);
+  assert.ok(validateProject(p).some(e=>e.level==='error'));
+  const q=p.questions[0];
+  q.image={file:'img-123456789abc.png',cutout:true};
+  q.ask='Đây là quả gì?';
+  p.guess.title='Đoán tên trái cây';
+  const saved=normalizeProject(p);
+  assert.deepEqual(saved,p);
+  assert.ok(!validateProject(saved).some(e=>e.level==='error'));
+  const input=sceneInput(saved,q.id);
+  assert.equal(input.say.answer,q.say);
+  const scene=buildScene(input,{ask:2,answer:6},{inSec:1,outSec:1});
+  const cue=scene.cues.find(c=>c.src==='tts:answer');
+  assert.ok(cue.at>scene.marks.reveal && scene.end>cue.at+6);
+  assert.ok(scene.marks.reveal>=2+p.timing.think);
+});

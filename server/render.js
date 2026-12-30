@@ -25,7 +25,7 @@ async function pool(items, n, fn) {
 
 let engine;
 /** Changes whenever the drawing or mixing code changes, which invalidates cached scenes. */
-const engineHash = () => (engine ??= (async () => { const h = createHash('sha1'); for (const f of ['shared/scenes.js', 'server/scene-worker.js', 'server/media.js']) h.update(await fs.readFile(path.join(ROOT, f))); return h.digest('hex'); })());
+const engineHash = () => (engine ??= (async () => { const h = createHash('sha1'); for (const f of ['shared/scenes.js', 'shared/progress.js', 'shared/templates/popular.js', 'shared/templates/guess.js', 'server/scene-worker.js', 'server/media.js']) h.update(await fs.readFile(path.join(ROOT, f))); return h.digest('hex'); })());
 
 export function getJob(id) {
   const j = jobs.get(id); if (!j) throw httpError(404, 'Không tìm thấy lượt xuất.'); const { abort, scenesAt, reused, ...view } = j;

@@ -11,7 +11,7 @@ const q = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== und
 export const api = {
   meta: () => call('GET', '/meta'),
   projects: () => call('GET', '/projects'),
-  create: name => call('POST', '/projects', { name }),
+  create: (name, template) => call('POST', '/projects', { name, template }),
   project: id => call('GET', `/projects/${id}`),
   save: (id, p) => call('PUT', `/projects/${id}`, p),
   duplicate: id => call('POST', `/projects/${id}/duplicate`, {}),

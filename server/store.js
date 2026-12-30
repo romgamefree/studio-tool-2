@@ -1,4 +1,5 @@
 // Projects live in data/projects/<id>/: project.json, assets/, cache/, output/.
+import { seedPictures } from './guess-samples.js';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -28,12 +29,15 @@ export async function readProject(id) {
 export async function listProjects() {
   const ids = await fs.readdir(PROJECTS).catch(() => []);
   const all = await Promise.all(ids.map(id => readProject(id).catch(() => null)));
-  return all.filter(Boolean).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, questions: p.questions.length })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return all.filter(Boolean).map(p => ({ id: p.id, template: p.template, name: p.name, updatedAt: p.updatedAt, questions: p.questions.length })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function createProject(name) {
+export async function createProject(name, template) {
   const id = uid(); await fs.mkdir(path.join(projectDir(id), 'assets'), { recursive: true });
-  await write(id, normalizeProject({ ...defaultProject(), name: name || undefined })); return readProject(id);
+  const project = defaultProject(name || undefined, template);
+  if (project.guess) await seedPictures(project,projectDir(id));
+  await write(id,normalizeProject(project));
+  return readProject(id);
 }
 
 export async function duplicateProject(id) {

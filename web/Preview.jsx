@@ -89,7 +89,7 @@ export function ScenePreview({ project, sceneId, meta, busy, onRender, onVoices 
         <span className="time">{clock(time)} / {clock(scene.end)}</span>
       </div>
       <div className="jumps">
-        {scene.marks.reveal && <><button className="ghost" onClick={() => seek(scene.marks.poster)}>Lúc hỏi</button><button className="ghost" onClick={() => seek(scene.marks.reveal + 1)}>Lúc hiện đáp án</button></>}
+        {scene.marks.reveal && <><button className="ghost" onClick={() => seek(scene.marks.poster)}>Lúc hỏi</button><button className="ghost" onClick={() => seek(scene.marks.complete ?? scene.marks.reveal + 1)}>Lúc hiện đáp án</button></>}
         <button className="ghost" onClick={onRender} disabled={busy}>Dựng thử cảnh này</button>
         <span className="hint">Chuyển cảnh và nhạc nền chỉ có trong video dựng ra.</span>
       </div>

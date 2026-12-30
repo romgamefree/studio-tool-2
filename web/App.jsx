@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CSV_TEMPLATE, decodeText, matchImageName, MAX_QUESTIONS, newQuestion, questionsFromCsv, sceneList, uid, validateProject } from '../shared/model.js';
+import { guessCsv } from '../shared/templates/guess.js';
+import { templates, popularCsv, sampleScores } from '../shared/templates/registry.js';
+import { Prompt } from './Prompt.jsx';
 import { api, uploadImage } from './api.js';
 import { IntroPanel, OutroPanel, QuestionPanel, RankPanel, SettingsPanel, ThumbPanel } from './Panels.jsx';
 import { ScenePreview, ThumbPreview } from './Preview.jsx';
@@ -22,16 +25,21 @@ export default function App() {
 
 // ---------- project list ----------
 function Home({ notify }) {
+  const [type, setType] = useState('classic');
   const [list, setList] = useState(null), [name, setName] = useState(''), [voices, setVoices] = useState(false);
   const load = useCallback(() => api.projects().then(setList, e => { setList([]); notify(e.message, 'error'); }), [notify]);
   useEffect(() => { load(); }, [load]);
   const act = f => async () => { try { await f(); await load(); } catch (e) { notify(e.message, 'error'); } };
-  const create = async e => { e.preventDefault(); try { location.hash = (await api.create(name.trim() || 'Video đố vui')).id; } catch (x) { notify(x.message, 'error'); } };
+  const create = async e => { e.preventDefault(); try { location.hash = (await api.create(name.trim() || templates[type].label, type)).id; } catch (x) { notify(x.message, 'error'); } };
   return (<>
     <main className="home"><h1>Xưởng video đố vui</h1><p>Nhập câu hỏi, xem trước, rồi xuất thành video hoàn chỉnh có giọng đọc.</p>
+      <div className="formats">{Object.entries(templates).map(([key,item])=>
+        <button key={key} aria-pressed={type===key} onClick={()=>setType(key)}>
+          <strong>{item.label}</strong><small>{key==='guess'?'Một ảnh · Đếm ngược · Bật mí tên':key==='popular'?'Đoán 3–8 đáp án · Lật bảng điểm':'Chọn 1 đáp án đúng · 2–4 lựa chọn'}</small>
+        </button>)}</div>
       <form onSubmit={create}><input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Tên video mới" aria-label="Tên video mới" maxLength={120} /><button>Tạo video</button></form>
       {list && !list.length && <p className="hint">Chưa có video nào. Video mới sẽ có sẵn 4 câu mẫu để bạn thử.</p>}
-      <ul>{list?.map(p => <li key={p.id}><a href={`#${p.id}`}><b>{p.name}</b><span>{p.questions} câu · sửa {new Date(p.updatedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</span></a><button className="ghost" onClick={act(() => api.duplicate(p.id))}>Nhân đôi</button><DeleteButton onConfirm={act(() => api.remove(p.id))} /></li>)}</ul>
+      <ul>{list?.map(p => <li key={p.id}><a href={`#${p.id}`}><b>{p.name}</b><span>{templates[p.template]?.label} · {p.questions} câu · sửa {new Date(p.updatedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</span></a><button className="ghost" onClick={act(() => api.duplicate(p.id))}>Nhân đôi</button><DeleteButton onConfirm={act(() => api.remove(p.id))} /></li>)}</ul>
       <button className="link" onClick={() => setVoices(true)}>Cấu hình giọng đọc</button>
     </main>
     {voices && <VoiceDialog onClose={() => setVoices(false)} />}
@@ -91,7 +99,7 @@ function SceneItem({ on, no, label, bad, onClick }) {
 function Editor({ project: initial, meta, refresh, notify }) {
   const [p, setP] = useState(initial), [sel, setSel] = useState(() => initial.questions[0]?.id ?? 'settings'), [dialog, setDialog] = useState(null), { status, flush } = useAutosave(p, notify);
   const set = useCallback((path, v) => setP(o => setIn(o, path, v)), []), problems = useMemo(() => validateProject(p), [p]), scenes = sceneList(p), index = p.questions.findIndex(q => q.id === sel), images = useRef(null);
-  const scene = scenes.find(s => s.id === sel), view = scene || sel === 'thumb' || sel === 'settings' ? sel : 'settings', shown = scene ?? scenes[0];
+  const scene = scenes.find(s => s.id === sel), view = scene || sel === 'thumb' || sel === 'settings' ? sel : 'settings', shown = scene ?? scenes.find(s=>s.kind==='question') ?? scenes[0];
   useEffect(() => { document.title = `${p.name} · Xưởng video đố vui`; return () => { document.title = 'Xưởng video đố vui'; }; }, [p.name]);
   const openExport = () => setDialog({ kind: 'export' }), openVoices = want => setDialog({ kind: 'voices', want });
   const render = useRender(p.id, flush, j => {
@@ -101,7 +109,7 @@ function Editor({ project: initial, meta, refresh, notify }) {
   const closeRender = () => { if (dialog.kind === 'scene') render.cancel(); if (dialog.kind === 'scene' || !render.running) render.clear(); setDialog(null); };
 
   const actions = {
-    add: () => { const q = newQuestion(); setP(o => ({ ...o, questions: [...o.questions, q] })); setSel(q.id); },
+    add: () => { const q = newQuestion(p.guess ? {level:1,options:[]} : p.board ? {options:Array(5).fill(''),scores:[...sampleScores]} : {}); setP(o => ({ ...o, questions: [...o.questions, q] })); setSel(q.id); },
     copy: i => { const q = { ...p.questions[i], id: uid() }; setP(o => ({ ...o, questions: o.questions.toSpliced(i + 1, 0, q) })); setSel(q.id); },
     move: (i, d) => setP(o => { const a = [...o.questions]; [a[i], a[i + d]] = [a[i + d], a[i]]; return { ...o, questions: a }; }),
     remove: i => { const q = p.questions[i]; setSel((p.questions[i + 1] ?? p.questions[i - 1])?.id ?? 'settings'); setP(o => ({ ...o, questions: o.questions.filter(x => x.id !== q.id) })); notify(`Đã xóa câu ${i + 1}.`, 'info', { label: 'Hoàn tác', run: () => { setP(o => ({ ...o, questions: o.questions.toSpliced(i, 0, q) })); setSel(q.id); } }); },
@@ -127,26 +135,28 @@ function Editor({ project: initial, meta, refresh, notify }) {
         <ul>{item('settings', <Icon name="settings" />, 'Cài đặt chung')}{item('thumb', <Icon name="thumb" />, 'Thumbnail')}</ul>
         <div className="group"><b>Cảnh</b><span>{p.questions.length} câu hỏi</span></div>
         <ul className="scenes">{scenes.map(s => { const q = s.kind === 'question' && p.questions.find(x => x.id === s.id), bad = problems.find(x => x.scene === s.id && x.level === 'error')?.message; return item(s.id, q ? s.label.slice(4) : <Icon name={s.kind} />, q ? q.text || <em className="blank">Chưa có câu hỏi</em> : s.label, bad); })}</ul>
-        <div className="adders"><button onClick={actions.add}>Thêm câu hỏi</button><button className="ghost" onClick={() => setDialog({ kind: 'csv' })}>Nhập từ CSV hoặc Excel</button><button className="ghost" onClick={() => images.current.click()} disabled={!p.questions.length}>Gắn ảnh hàng loạt</button><input ref={images} type="file" accept="image/*" multiple hidden onChange={e => { bulk(e.target.files); e.target.value = ''; }} /></div>
+        <div className="adders"><button onClick={actions.add}>Thêm câu hỏi</button><button className="ghost" onClick={() => setDialog({ kind: 'csv' })}>Nhập từ CSV hoặc Excel</button>{!p.board && <button className="ghost" onClick={() => images.current.click()} disabled={!p.questions.length}>Gắn ảnh hàng loạt</button>}<input ref={images} type="file" accept="image/*" multiple hidden onChange={e => { bulk(e.target.files); e.target.value = ''; }} /></div>
       </nav>
       <main>{view === 'thumb' ? <ThumbPreview project={p} /> : shown ? <ScenePreview project={p} sceneId={shown.id} meta={meta} busy={render.running} onRender={() => setDialog({ kind: 'scene', scene: shown.id })} onVoices={() => openVoices()} /> : <p className="hint empty">Thêm một câu hỏi để xem trước.</p>}</main>
       <aside key={view}>{view === 'settings' ? <SettingsPanel {...props} /> : view === 'thumb' ? <ThumbPanel {...props} /> : view === 'intro' ? <IntroPanel {...props} /> : view === 'rank' ? <RankPanel {...props} /> : view === 'outro' ? <OutroPanel {...props} /> : <QuestionPanel {...props} index={index} actions={actions} note={problems.find(x => x.scene === sel && x.level === 'warn')?.message} />}</aside>
       {dialog?.kind === 'voices' && <VoiceDialog onChange={refresh} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'csv' && <CsvDialog onClose={() => setDialog(null)} onImport={importQuestions} />}
+      {dialog?.kind === 'csv' && <CsvDialog type={p.template} onClose={() => setDialog(null)} onImport={importQuestions} />}
       {(dialog?.kind === 'export' || dialog?.kind === 'scene') && <RenderDialog project={p} scene={dialog.scene ?? null} render={render} problems={problems} meta={meta} onPick={id => { setSel(id); setDialog(null); }} onVoices={() => { closeRender(); openVoices(); }} onClose={closeRender} />}
     </div>
   );
 }
 
 // ---------- dialogs ----------
-function CsvDialog({ onClose, onImport }) {
-  const [text, setText] = useState(''), result = useMemo(() => (text.trim() ? questionsFromCsv(text) : null), [text]), template = useMemo(() => URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: 'text/csv' })), []);
+function CsvDialog({ type, onClose, onImport }) {
+  const [text, setText] = useState(''), result = useMemo(() => (text.trim() ? questionsFromCsv(text,type) : null), [text,type]), template = useMemo(() => URL.createObjectURL(new Blob([type==='guess'?guessCsv:type==='popular'?popularCsv:CSV_TEMPLATE], { type: 'text/csv' })), []);
   const read = async f => f && setText(decodeText(await f.arrayBuffer()));
   return (
     <Dialog title="Nhập câu hỏi" onClose={onClose}>
-      <p>Chọn file CSV, hoặc chép các ô từ Excel / Google Sheets rồi dán vào khung dưới. Dòng đầu là tên cột: <code>cau_hoi, a, b, c, d, dap_an, loi_doc_dap_an</code>.</p>
+      <Prompt type={type} />
+      {type==='guess' && <p>Độ khó 1–4. Sau khi nhập, gắn ảnh theo thứ tự 1.jpg, 2.jpg… và sửa tiêu đề trong Cài đặt chung.</p>}
+      <p>Chọn file CSV, hoặc chép các ô từ Excel / Google Sheets rồi dán vào khung dưới. Dòng đầu là tên cột: <code>{type==='popular'?'cau_hoi;dap_an_1;diem_1;… (3–8 cặp, tổng 100);loi_doc_cau_hoi':templates.classic.header}</code>.</p>
       <div className="row"><label className="filebtn">Chọn file CSV<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={e => { read(e.target.files[0]); e.target.value = ''; }} /></label><a href={template} download="mau-cau-hoi.csv">Tải file mẫu</a></div>
-      <textarea rows={8} value={text} onChange={e => setText(e.target.value)} aria-label="Dữ liệu câu hỏi" placeholder={'cau_hoi,a,b,c,d,dap_an\nHành tinh nào lớn nhất?,Sao Mộc,Sao Thổ,Trái Đất,,A'} spellCheck={false} />
+      <textarea rows={8} value={text} onChange={e => setText(e.target.value)} aria-label="Dữ liệu câu hỏi" placeholder={type==='guess'?guessCsv:type==='popular'?popularCsv:'cau_hoi,a,b,c,d,dap_an\nHành tinh nào lớn nhất?,Sao Mộc,Sao Thổ,Trái Đất,,A'} spellCheck={false} />
       {result && <div className="result" role="status"><b>{result.questions.length} câu hợp lệ</b>{result.errors.length > 0 && <ul className="errors">{result.errors.slice(0, 6).map(e => <li key={e}>{e}</li>)}{result.errors.length > 6 && <li>và {result.errors.length - 6} dòng lỗi khác</li>}</ul>}</div>}
       <footer><button className="ghost" disabled={!result?.questions.length} onClick={() => onImport(result.questions, true)}>Thay toàn bộ câu hiện có</button><button className="primary" disabled={!result?.questions.length} onClick={() => onImport(result.questions, false)}>Thêm vào cuối</button></footer>
     </Dialog>
