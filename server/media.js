@@ -49,14 +49,16 @@ export function wavBuffer(pcm) {
   return Buffer.concat([h, Buffer.from(pcm.buffer, pcm.byteOffset, n)]);
 }
 
-export const decodeAudio = async file => toInt16(await ffmpeg(['-i', file, '-ac', 1, '-ar', RATE, '-f', 's16le', '-']));
+export const decodeAudio = async (file, speed = 1) => toInt16(await ffmpeg(['-i', file, ...(speed === 1 ? [] : ['-af', `atempo=${speed}`]), '-ac', 1, '-ar', RATE, '-f', 's16le', '-']));
 
 /** Trims silence around speech and brings every voice to the same loudness. */
 export function cleanSpeech(pcm) {
   const win = RATE / 100, levels = [];
   for (let i = 0; i < pcm.length; i += win) { let e = 0; const n = Math.min(win, pcm.length - i); for (let j = 0; j < n; j++) e += pcm[i + j] ** 2; levels.push(Math.sqrt(e / n) / 32768); }
-  const first = levels.findIndex(l => l > .006), last = levels.findLastIndex(l => l > .006);
+  const loud = l => l > .006, first = levels.findIndex(loud); let last = levels.findLastIndex(loud);
   if (first < 0) return new Int16Array(0);
+  // About 1 in 50 Modal readings starts on one more word and is cut off: a blip at the very end, after 0.1 s of silence or more.
+  if (last > levels.length - 3) { let blip = last; while (blip && loud(levels[blip - 1])) blip--; const word = levels.slice(0, blip).findLastIndex(loud); if (word >= 0 && blip - word > 10 && last - blip < 10) last = word; }
   const cut = pcm.slice(Math.max(0, first - 3) * win, Math.min(levels.length, last + 9) * win), active = levels.filter(l => l > .02);
   let peak = 1; for (const v of cut) peak = Math.max(peak, Math.abs(v));
   const rms = active.length ? Math.sqrt(active.reduce((a, l) => a + l * l, 0) / active.length) : 0, gain = Math.min(rms ? .13 / rms : 1, .89 * 32768 / peak);

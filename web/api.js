@@ -3,7 +3,7 @@ async function call(method, url, body, raw) {
   try { r = await fetch('/api' + url, { method, headers: body && !raw ? { 'Content-Type': 'application/json' } : undefined, body: raw ? body : body && JSON.stringify(body) }); }
   catch { throw new Error('Mất kết nối với máy chủ. Kiểm tra cửa sổ dòng lệnh đang chạy "npm start".'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `Lỗi ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || `Lỗi ${r.status}`), { status: r.status, setup: j.setup });
   return j;
 }
 const q = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')).toString();
@@ -18,6 +18,10 @@ export const api = {
   remove: id => call('DELETE', `/projects/${id}`),
   upload: (id, kind, blob, o = {}) => call('POST', `/projects/${id}/assets?${q({ kind, ...o })}`, blob, true),
   tts: (voice, lines) => call('POST', '/tts', { voice, lines }),
+  source: id => call('GET', `/sources/${id}`),
+  setSource: (id, o) => call('PUT', `/sources/${id}`, o),
+  clearSource: (id, o = {}) => call('DELETE', `/sources/${id}?${q(o)}`),
+  deploySource: id => call('POST', `/sources/${id}/deploy`, {}),
   render: (id, o) => call('POST', `/projects/${id}/render`, o),
   job: id => call('GET', `/jobs/${id}`),
   activeJob: () => call('GET', '/jobs/active'),

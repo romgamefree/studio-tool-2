@@ -55,10 +55,10 @@ test('bulk picture names', () => {
   }
 });
 
-test('voices: the first of the language by default, but a chosen Google voice is never swapped', () => {
-  const list = [{ id: 'google:vi-VN-A', lang: 'vi-VN' }, { id: 'say:Linh', lang: 'vi-VN' }, { id: 'say:Samantha', lang: 'en-US' }], pick = (id, lang, voices = list) => pickVoice({ id, lang }, voices);
-  assert.equal(pick('', 'vi-VN').id, 'google:vi-VN-A'); assert.equal(pick('say:Linh', 'vi-VN').id, 'say:Linh'); assert.equal(pick('say:Gone', 'en-GB').id, 'say:Samantha');
-  const gone = pick('google:vi-VN-B', 'vi-VN', list.slice(1)); assert.deepEqual([gone.id, gone.missing], ['google:vi-VN-B', true]); assert.equal(pick('', 'vi-VN', []), undefined);
+test('voices: the first of the language by default, but a chosen voice is never swapped', () => {
+  const list = [{ id: 'modal:Quỳnh Anh', lang: 'vi-VN' }, { id: 'google:vi-VN-Neural2-A', lang: 'vi-VN' }, { id: 'google:en-US-Neural2-C', lang: 'en-US' }], pick = (id, lang, voices = list) => pickVoice({ id, lang }, voices);
+  assert.equal(pick('', 'vi-VN').id, 'modal:Quỳnh Anh'); assert.equal(pick('', 'en-GB').id, 'google:en-US-Neural2-C'); assert.equal(pick('google:vi-VN-Neural2-A', 'vi-VN').id, 'google:vi-VN-Neural2-A');
+  const gone = pick('modal:Tên Cũ', 'vi-VN'); assert.deepEqual([gone.id, gone.source, gone.label, gone.missing], ['modal:Tên Cũ', 'modal', 'Tên Cũ', true]); assert.equal(pick('', 'vi-VN', []), undefined);
 });
 
 test('every question gets its own id, also when it came without one', () => {

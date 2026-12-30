@@ -1,30 +1,18 @@
-// End to end: a real server, a stand-in for Google's API, real rendering at 720p.
+// End to end: a real server and real rendering at 720p, with a stand-in for the voices.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { ffmpeg, probe, RATE, wavBuffer } from '../server/media.js';
+import { ffmpeg, probe, RATE } from '../server/media.js';
 import { sceneList } from '../shared/model.js';
 import { buildScene, sceneInput } from '../shared/scenes.js';
+import { startServer, V } from './stand-ins.js';
 
-const PORT = 5391, base = `http://127.0.0.1:${PORT}`, V = 'google:vi-VN-Chirp3-HD-Test', seen = []; let dir, mock, server, id, busy = 0;
-const call = async (method, url, body, headers = {}) => { const raw = body instanceof Uint8Array, r = await fetch(base + url, { method, body: raw ? body : body && JSON.stringify(body), headers: { ...(body && !raw && { 'Content-Type': 'application/json' }), ...headers } }), t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { status: r.status, body: j }; };
+const PORT = 5391; let app, dir, call, id;
+before(async () => { app = await startServer(PORT); ({ dir, call } = app); });
+after(() => app?.stop());
 const finish = async job => { for (;;) { const j = (await call('GET', `/api/jobs/${job}`)).body; if (j.state !== 'running') return j; await new Promise(r => setTimeout(r, 60)); } };
-// each spoken line is 0.2 s silence + a tone of 0.8 s
-const voice = wavBuffer(Int16Array.from({ length: RATE }, (_, i) => (i < .2 * RATE ? 0 : 9000 * Math.sin(i * 2 * Math.PI * 300 / RATE))));
-
-before(async () => {
-  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'qa-e2e-'));
-  mock = http.createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; seen.push({ url: q.url, key: q.headers['x-goog-api-key'], body: b && JSON.parse(b) }); r.setHeader('Content-Type', 'application/json');
-    if (q.url === '/v1/voices') return r.end(JSON.stringify({ voices: [{ name: V.slice(7), languageCodes: ['vi-VN'], ssmlGender: 'FEMALE' }] })); if (b.includes('LỖI')) { r.statusCode = 400; return r.end('{"error":{"message":"bad text"}}'); } if (busy > 0) { busy--; r.statusCode = 429; return r.end('{"error":{"message":"quota"}}'); } r.end(JSON.stringify({ audioContent: voice.toString('base64') })); });
-  await new Promise(r => mock.listen(0, '127.0.0.1', r));
-  server = spawn(process.execPath, ['server/index.js'], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, PORT, QA_DATA_DIR: dir, GOOGLE_TTS_API_KEY: 'test', GOOGLE_TTS_BASE: `http://127.0.0.1:${mock.address().port}` }, stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((r, j) => { server.stdout.once('data', r); server.once('exit', () => j(new Error('server did not start'))); });
-});
-after(async () => { server?.kill(); mock?.close(); await fs.rm(dir, { recursive: true, force: true }); });
 
 test('projects: create, save, stale save, other websites', async () => {
   id = (await call('POST', '/api/projects', { name: 'Đố vui số 1' })).body.id; const p = (await call('GET', `/api/projects/${id}`)).body;
@@ -43,10 +31,9 @@ test('uploads: pictures are checked, videos are prepared', async () => {
 });
 
 test('export: exact length, sound on the picture, clean joins, cached second run', async () => {
-  busy = 3; // the first requests are told to slow down, which must not fail the export
   const p = (await call('GET', `/api/projects/${id}`)).body, start = async o => (await call('POST', `/api/projects/${id}/render`, o)).body.job, job = await start({ height: 720 });
   assert.equal((await call('POST', `/api/projects/${id}/render`, { height: 720 })).status, 409);
-  const j = await finish(job); assert.equal(j.state, 'done', j.error); assert.equal(busy, 0); const file = path.join(dir, 'projects', id, 'output', j.result.video), info = await probe(file);
+  const j = await finish(job); assert.equal(j.state, 'done', j.error); const file = path.join(dir, 'projects', id, 'output', j.result.video), info = await probe(file);
   assert.deepEqual([info.video.width, info.video.height, info.audio], [1280, 720, true]);
 
   // rebuild the timeline from the known voice length and compare it with the file
@@ -56,6 +43,7 @@ test('export: exact length, sound on the picture, clean joins, cached second run
 
   const pcm = new Int16Array((await ffmpeg(['-i', file, '-ac', 1, '-ar', RATE, '-f', 's16le', '-'])).buffer.slice(0)), level = (a, b) => { let e = 0; const i0 = Math.round(a * RATE), i1 = Math.round(b * RATE); for (let i = i0; i < i1; i++) e += pcm[i] ** 2; return Math.sqrt(e / (i1 - i0)) / 32768; };
   const px = await ffmpeg(['-i', file, '-vf', 'scale=160:90', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']), at = (f, X, Y) => [...px.subarray((f * 14400 + Y * 160 + X) * 3, (f * 14400 + Y * 160 + X) * 3 + 3)];
+  const q = scenes[1], ask = q.start + q.cues.find(c => c.src === 'tts:ask').at, heard = level(ask + .2, ask + .6); assert.ok(Math.abs(heard - .13) < .01, `speech is as loud as in the preview: ${heard.toFixed(3)}`);
   for (const s of scenes.filter(s => s.marks.reveal)) { // the ding must start on the frame where the wrong options begin to fade
     const r = s.start + s.marks.reveal; let on = r - .15; while (level(on, on + .005) < .08 && on < r + .2) on += .001; assert.ok(Math.abs(on - r) < .02, `ding ${on.toFixed(3)} reveal ${r.toFixed(3)}`);
     const wrong = [0, 1, 2].find(i => i !== (s === scenes[1] ? p.questions[0] : p.questions[1]).answer), Y = Math.round((300 + wrong * 180 + 70) / 12), white = f => Math.min(...at(f, 148, Y)); const f = Math.round(r * 30); assert.ok(white(f - 2) > 235 && white(f + 8) < 235, `fade at ${f}: ${white(f - 2)} ${white(f + 8)}`);
@@ -66,7 +54,7 @@ test('export: exact length, sound on the picture, clean joins, cached second run
   p.questions[1].text = 'Hành tinh nào nóng nhất?'; await call('PUT', `/api/projects/${id}`, p); const again = await finish(await start({ height: 720 })); assert.equal(again.state, 'done', again.error); assert.equal(again.cached, 4); // five scenes, one edited
   const jpg = path.join(dir, 'projects', id, 'output', again.result.thumbnail), thumb = await probe(jpg); assert.deepEqual([thumb.video.width, thumb.video.height], [3840, 2160]); assert.ok((await fs.stat(jpg)).size < 2e6);
   assert.equal((await call('GET', `/api/projects/${id}/outputs`)).body.length, 4);
-  const sent = seen.find(s => s.url === '/v1/text:synthesize'); assert.equal(sent.key, 'test'); assert.deepEqual(sent.body.voice, { languageCode: 'vi-VN', name: V.slice(7) }); assert.equal(sent.body.audioConfig.audioEncoding, 'LINEAR16');
+  const most = Math.max(...(await app.calls()).map(c => c.busy)); assert.ok(most > 1 && most <= 8, `${most} lines at once`);
 });
 
 test('a voice failure or a cancel ends the job and frees the queue', async () => {

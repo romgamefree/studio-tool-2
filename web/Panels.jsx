@@ -1,5 +1,5 @@
 // Forms on the right-hand side: one per kind of scene, plus thumbnail and general settings.
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { LETTERS, MAX_OPTIONS, MIN_OPTIONS, pickVoice, THUMB_TEMPLATES } from '../shared/model.js';
 import { api, assetUrl, backgroundUrl, uploadImage } from './api.js';
 import { Tint } from './Preview.jsx';
@@ -128,17 +128,35 @@ export function ThumbPanel({ project, set, notify, flush }) {
     {file && <p className="hint">Đã xuất. <a href={file.url + '?download'}>Tải {file.name}</a></p>}</>);
 }
 
-export function SettingsPanel({ project, set, meta, notify }) {
-  const { voice, timing, media, channel, palette } = project, [pick, setPick] = useState(0), langs = [...new Set(meta.voices.map(v => v.lang))], hue = Math.min(pick, palette.length - 1);
-  const names = new Intl.DisplayNames(['vi'], { type: 'language' }), current = pickVoice(voice, meta.voices);
+const SAMPLES = { vi: 'Thủ đô của Việt Nam là thành phố nào? Huế, Hà Nội, hay Đà Nẵng?', other: 'What is the capital of France? Paris, London, or Rome?' };
+const player = new Audio(); // only one, so a new sample cuts off the previous one
+
+export function SettingsPanel({ project, set, meta, notify, openVoices, want }) {
+  const { voice, timing, media, channel, palette } = project, [pick, setPick] = useState(0), [trying, setTrying] = useState(false), hue = Math.min(pick, palette.length - 1);
+  const current = pickVoice(voice, meta.voices), source = meta.sources.find(s => s.id === current?.source) ?? meta.sources[0], choices = meta.voices.filter(v => v.source === source.id), used = useRef({});
+  const choose = v => { set(['voice', 'id'], v.id); set(['voice', 'lang'], v.lang); };
+  const switchTo = s => { // back to the voice last used there; a source that is not ready is set up first
+    if (!s.ready) return openVoices(s.id);
+    if (current) used.current[current.source] = current.id;
+    const list = meta.voices.filter(v => v.source === s.id), next = list.find(v => v.id === used.current[s.id]) ?? pickVoice({ id: '', lang: voice.lang }, list); if (next) choose(next);
+  };
+  useEffect(() => { const s = meta.sources.find(x => x.id === want); if (s?.ready && s.id !== current?.source) switchTo(s); }, [meta]); // set up a moment ago
+  const listen = async () => {
+    setTrying(true);
+    try { const { lines } = await api.tts({ ...voice, id: current.id }, { a: SAMPLES[current.lang.slice(0, 2)] ?? SAMPLES.other }); player.src = lines.a.url; await player.play(); } catch (e) { notify(e.message, 'error', e.setup && { label: 'Cấu hình', run: () => openVoices() }); }
+    setTrying(false);
+  };
   return (<><header><h2>Cài đặt chung</h2></header>
     <h3>Kênh</h3>
     <Text label="Tên kênh" max={40} value={channel.name} onChange={s => set(['channel', 'name'], s)} hint="Hiện ở góc intro. Để trống thì ẩn." />
     <ImageField project={project} kind="logo" label="Logo" value={channel.logo} onChange={a => set(['channel', 'logo'], a)} notify={notify} />
     <h3>Giọng đọc</h3>
-    <div className="field"><label htmlFor="voice">Giọng</label>
-      <select id="voice" value={current?.id ?? ''} onChange={e => { const v = meta.voices.find(o => o.id === e.target.value); set(['voice', 'id'], v.id); set(['voice', 'lang'], v.lang); }}>{current?.missing && <option value={current.id}>{current.label} · chưa dùng được</option>}{langs.map(l => <optgroup key={l} label={names.of(l)}>{meta.voices.filter(v => v.lang === l).map(v => <option key={v.id} value={v.id}>{v.label} · {v.source}</option>)}</optgroup>)}</select>
-      {current?.source === 'macOS' && <small className="warn">Giọng macOS chỉ được dùng cho mục đích cá nhân, không dùng cho video đăng công khai.</small>}{!meta.google && <small>Để có giọng Google (đăng được, nghe tự nhiên hơn), thêm khóa vào file .env theo hướng dẫn trong README.</small>}{meta.notes.map(n => <small key={n} className="warn">{n}</small>)}</div>
+    <div className="field"><span className="label">Nguồn giọng <button className="link" onClick={() => openVoices()}>Cấu hình</button></span>
+      <div className="segments" role="radiogroup" aria-label="Nguồn giọng">{meta.sources.map(s => <button key={s.id} role="radio" aria-checked={s === source} onClick={() => s !== source && switchTo(s)}>{s.name}</button>)}</div></div>
+    {source.ready ? <><div className="field"><label htmlFor="voice">Giọng</label>
+      <select id="voice" value={current.id} onChange={e => choose(meta.voices.find(v => v.id === e.target.value))}>{current.missing && <option value={current.id}>{current.label} · không còn nữa</option>}{[...Map.groupBy(choices, v => v.group)].map(([name, list]) => <optgroup key={name} label={name}>{list.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</optgroup>)}</select></div>
+      <button className="ghost" onClick={listen} disabled={trying || current.missing}>{trying ? 'Đang tạo giọng…' : 'Nghe thử'}</button></>
+      : <div className="notice">{source.error} <button className="link" onClick={() => openVoices(source.id)}>Cấu hình ngay</button></div>}
     <Range label="Tốc độ đọc" min={0.6} max={1.6} step={0.05} value={voice.rate} onChange={n => set(['voice', 'rate'], n)} show={n => `${n.toFixed(2)}×`} />
     <Toggle label="Đọc cả các đáp án" value={timing.readOptions} onChange={b => set(['timing', 'readOptions'], b)} />
     <h3>Nhịp</h3>

@@ -24,12 +24,12 @@ function useImages(id, refs) {
   return images;
 }
 
-/** Voice clips for the current lines; generated half a second after the last edit. */
-function useVoice(voice, say) {
-  const key = JSON.stringify([voice, say]), [state, setState] = useState({ key: null, lines: {} });
+/** Voice clips for the current lines; generated half a second after the last edit, and again after the voice sources changed. */
+function useVoice(voice, say, version) {
+  const key = JSON.stringify([voice, say, version]), [state, setState] = useState({ key: null, lines: {} });
   useEffect(() => {
     let live = true, timer;
-    const load = wait => { timer = setTimeout(() => { const [v, lines] = JSON.parse(key); api.tts(v, lines).then(r => live && setState({ key, lines: r.lines }), e => { if (!live) return; setState({ key, lines: {}, error: e.message }); if (!e.status) load(3000); /* the server is away */ }); }, wait); };
+    const load = wait => { timer = setTimeout(() => { const [v, lines] = JSON.parse(key); api.tts(v, lines).then(r => live && setState({ key, lines: r.lines }), e => { if (!live) return; setState({ key, lines: {}, error: e.message, setup: e.setup }); if (!e.status) load(3000); /* the server is away */ }); }, wait); };
     load(500); return () => { live = false; clearTimeout(timer); };
   }, [key]);
   return state.key === key ? { ...state, ready: true } : { lines: {}, ready: false };
@@ -37,9 +37,9 @@ function useVoice(voice, say) {
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function ScenePreview({ project, sceneId, meta, busy, onRender }) {
+export function ScenePreview({ project, sceneId, meta, busy, onRender, onVoices }) {
   const input = useMemo(() => sceneInput(project, sceneId), [project, sceneId]), inputKey = JSON.stringify(input);
-  const voice = useVoice(project.voice, input.say), images = useImages(project.id, input.images), tr = project.media.transition ?? meta.transition;
+  const voice = useVoice(project.voice, input.say, meta.version), images = useImages(project.id, input.images), tr = project.media.transition ?? meta.transition;
   const durKey = JSON.stringify(Object.fromEntries(Object.entries(voice.lines).map(([k, v]) => [k, v.duration])));
   const scene = useMemo(() => buildScene(JSON.parse(inputKey), JSON.parse(durKey), { inSec: tr.inSec, outSec: tr.outSec }), [inputKey, durKey, tr.inSec, tr.outSec]);
   const canvas = useRef(null), now = useRef(null), shown = useRef(0), player = useRef(null), [time, setTimeState] = useState(0), [playing, setPlaying] = useState(false);
@@ -93,7 +93,7 @@ export function ScenePreview({ project, sceneId, meta, busy, onRender }) {
         <button className="ghost" onClick={onRender} disabled={busy}>Dựng thử cảnh này</button>
         <span className="hint">Chuyển cảnh và nhạc nền chỉ có trong video dựng ra.</span>
       </div>
-      {voice.error && <p className="error" role="alert">{voice.error}</p>}
+      {voice.error && <p className="error" role="alert">{voice.error}{voice.setup && <> <button className="link" onClick={onVoices}>Cấu hình giọng đọc</button></>}</p>}
     </section>
   );
 }

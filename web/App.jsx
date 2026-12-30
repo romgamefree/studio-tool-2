@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CSV_TEMPLATE, decodeText, matchImageName, MAX_QUESTIONS, newQuestion, pickVoice, questionsFromCsv, sceneList, uid, validateProject } from '../shared/model.js';
+import { CSV_TEMPLATE, decodeText, matchImageName, MAX_QUESTIONS, newQuestion, questionsFromCsv, sceneList, uid, validateProject } from '../shared/model.js';
 import { api, uploadImage } from './api.js';
 import { IntroPanel, OutroPanel, QuestionPanel, RankPanel, SettingsPanel, ThumbPanel } from './Panels.jsx';
 import { ScenePreview, ThumbPreview } from './Preview.jsx';
+import { DeleteButton, Dialog } from './ui.jsx';
+import { VoiceDialog } from './Voices.jsx';
 
 const setIn = (o, [k, ...rest], v) => { const c = Array.isArray(o) ? [...o] : { ...o }; c[k] = rest.length ? setIn(o[k], rest, v) : v; return c; };
 const mb = n => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
@@ -20,30 +22,29 @@ export default function App() {
 
 // ---------- project list ----------
 function Home({ notify }) {
-  const [list, setList] = useState(null), [name, setName] = useState('');
+  const [list, setList] = useState(null), [name, setName] = useState(''), [voices, setVoices] = useState(false);
   const load = useCallback(() => api.projects().then(setList, e => { setList([]); notify(e.message, 'error'); }), [notify]);
   useEffect(() => { load(); }, [load]);
   const act = f => async () => { try { await f(); await load(); } catch (e) { notify(e.message, 'error'); } };
   const create = async e => { e.preventDefault(); try { location.hash = (await api.create(name.trim() || 'Video đố vui')).id; } catch (x) { notify(x.message, 'error'); } };
-  return (
+  return (<>
     <main className="home"><h1>Xưởng video đố vui</h1><p>Nhập câu hỏi, xem trước, rồi xuất thành video hoàn chỉnh có giọng đọc.</p>
       <form onSubmit={create}><input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Tên video mới" aria-label="Tên video mới" maxLength={120} /><button>Tạo video</button></form>
       {list && !list.length && <p className="hint">Chưa có video nào. Video mới sẽ có sẵn 4 câu mẫu để bạn thử.</p>}
       <ul>{list?.map(p => <li key={p.id}><a href={`#${p.id}`}><b>{p.name}</b><span>{p.questions} câu · sửa {new Date(p.updatedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</span></a><button className="ghost" onClick={act(() => api.duplicate(p.id))}>Nhân đôi</button><DeleteButton onConfirm={act(() => api.remove(p.id))} /></li>)}</ul>
+      <button className="link" onClick={() => setVoices(true)}>Cấu hình giọng đọc</button>
     </main>
-  );
-}
-function DeleteButton({ onConfirm }) {
-  const [sure, setSure] = useState(false);
-  return sure ? <span className="confirm"><button className="danger" onClick={onConfirm}>Xóa thật</button><button className="ghost" onClick={() => setSure(false)}>Giữ lại</button></span> : <button className="ghost danger" onClick={() => setSure(true)}>Xóa</button>;
+    {voices && <VoiceDialog onClose={() => setVoices(false)} />}
+  </>);
 }
 
 // ---------- editor ----------
 function Loader({ id, notify }) {
   const [data, setData] = useState(null), [error, setError] = useState('');
   useEffect(() => { Promise.all([api.project(id), api.meta()]).then(([project, meta]) => setData({ project, meta }), e => setError(e.message)); }, [id]);
+  const refresh = useCallback(() => api.meta().then(meta => setData(d => ({ ...d, meta: { ...meta, version: (d.meta.version ?? 0) + 1 } })), e => notify(e.message, 'error')), [notify]);
   if (error) return <main className="home"><h1>Không mở được</h1><p>{error}</p><a href="#">Về danh sách video</a></main>;
-  return data ? <Editor {...data} notify={notify} /> : <main className="home"><p className="hint">Đang mở…</p></main>;
+  return data ? <Editor {...data} refresh={refresh} notify={notify} /> : <main className="home"><p className="hint">Đang mở…</p></main>;
 }
 
 /** Saves half a second after the last change, one save at a time; keeps trying while the server is away. */
@@ -87,12 +88,12 @@ function SceneItem({ on, no, label, bad, onClick }) {
   return <li><button ref={ref} className={on ? 'scene on' : 'scene'} aria-current={on} onClick={onClick}><i>{no}</i><span>{label}</span>{bad && <em title={bad}>!</em>}</button></li>;
 }
 
-function Editor({ project: initial, meta, notify }) {
+function Editor({ project: initial, meta, refresh, notify }) {
   const [p, setP] = useState(initial), [sel, setSel] = useState(() => initial.questions[0]?.id ?? 'settings'), [dialog, setDialog] = useState(null), { status, flush } = useAutosave(p, notify);
   const set = useCallback((path, v) => setP(o => setIn(o, path, v)), []), problems = useMemo(() => validateProject(p), [p]), scenes = sceneList(p), index = p.questions.findIndex(q => q.id === sel), images = useRef(null);
   const scene = scenes.find(s => s.id === sel), view = scene || sel === 'thumb' || sel === 'settings' ? sel : 'settings', shown = scene ?? scenes[0];
   useEffect(() => { document.title = `${p.name} · Xưởng video đố vui`; return () => { document.title = 'Xưởng video đố vui'; }; }, [p.name]);
-  const openExport = () => setDialog({ kind: 'export' });
+  const openExport = () => setDialog({ kind: 'export' }), openVoices = want => setDialog({ kind: 'voices', want });
   const render = useRender(p.id, flush, j => {
     if (dialog || j.scene) return;
     if (j.state === 'done') notify('Đã xuất xong video.', 'stay', { label: 'Xem', run: openExport }); else if (j.state === 'error') notify('Xuất video bị lỗi.', 'error', { label: 'Xem lỗi', run: openExport });
@@ -116,7 +117,7 @@ function Editor({ project: initial, meta, notify }) {
     for (const { f, m } of good) { notify(`Đang tải ảnh ${++done}/${good.length}…`); const qid = p.questions[m.index].id; try { const a = await uploadImage(p.id, 'image', f); setP(o => ({ ...o, questions: o.questions.map(q => (q.id === qid ? { ...q, [m.slot]: a } : q)) })); } catch { failed.push(f.name); } }
     const lost = bad + failed.length; notify(`Đã gắn ${good.length - failed.length} ảnh.` + (lost ? ` ${lost} ảnh chưa gắn được: đặt tên theo số câu, ví dụ 12.jpg và 12-dap-an.jpg.` : ''), lost ? 'error' : 'info');
   };
-  const props = { project: p, set, notify, flush, meta };
+  const props = { project: p, set, notify, flush, meta, openVoices, want: dialog?.want };
   const item = (id, no, label, bad) => <SceneItem key={id} on={id === view} no={no} label={label} bad={bad} onClick={() => setSel(id)} />;
 
   return (
@@ -128,21 +129,16 @@ function Editor({ project: initial, meta, notify }) {
         <ul className="scenes">{scenes.map(s => { const q = s.kind === 'question' && p.questions.find(x => x.id === s.id), bad = problems.find(x => x.scene === s.id && x.level === 'error')?.message; return item(s.id, q ? s.label.slice(4) : <Icon name={s.kind} />, q ? q.text || <em className="blank">Chưa có câu hỏi</em> : s.label, bad); })}</ul>
         <div className="adders"><button onClick={actions.add}>Thêm câu hỏi</button><button className="ghost" onClick={() => setDialog({ kind: 'csv' })}>Nhập từ CSV hoặc Excel</button><button className="ghost" onClick={() => images.current.click()} disabled={!p.questions.length}>Gắn ảnh hàng loạt</button><input ref={images} type="file" accept="image/*" multiple hidden onChange={e => { bulk(e.target.files); e.target.value = ''; }} /></div>
       </nav>
-      <main>{view === 'thumb' ? <ThumbPreview project={p} /> : shown ? <ScenePreview project={p} sceneId={shown.id} meta={meta} busy={render.running} onRender={() => setDialog({ kind: 'scene', scene: shown.id })} /> : <p className="hint empty">Thêm một câu hỏi để xem trước.</p>}</main>
+      <main>{view === 'thumb' ? <ThumbPreview project={p} /> : shown ? <ScenePreview project={p} sceneId={shown.id} meta={meta} busy={render.running} onRender={() => setDialog({ kind: 'scene', scene: shown.id })} onVoices={() => openVoices()} /> : <p className="hint empty">Thêm một câu hỏi để xem trước.</p>}</main>
       <aside key={view}>{view === 'settings' ? <SettingsPanel {...props} /> : view === 'thumb' ? <ThumbPanel {...props} /> : view === 'intro' ? <IntroPanel {...props} /> : view === 'rank' ? <RankPanel {...props} /> : view === 'outro' ? <OutroPanel {...props} /> : <QuestionPanel {...props} index={index} actions={actions} note={problems.find(x => x.scene === sel && x.level === 'warn')?.message} />}</aside>
+      {dialog?.kind === 'voices' && <VoiceDialog onChange={refresh} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'csv' && <CsvDialog onClose={() => setDialog(null)} onImport={importQuestions} />}
-      {(dialog?.kind === 'export' || dialog?.kind === 'scene') && <RenderDialog project={p} scene={dialog.scene ?? null} render={render} problems={problems} meta={meta} onPick={id => { setSel(id); setDialog(null); }} onClose={closeRender} />}
+      {(dialog?.kind === 'export' || dialog?.kind === 'scene') && <RenderDialog project={p} scene={dialog.scene ?? null} render={render} problems={problems} meta={meta} onPick={id => { setSel(id); setDialog(null); }} onVoices={() => { closeRender(); openVoices(); }} onClose={closeRender} />}
     </div>
   );
 }
 
 // ---------- dialogs ----------
-function Dialog({ title, onClose, children }) {
-  const ref = useRef(null), pressed = useRef(null); // a click outside closes, but not a text selection that ends outside
-  useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
-  return <dialog ref={ref} onCancel={e => { e.preventDefault(); onClose(); }} onMouseDown={e => { pressed.current = e.target; }} onClick={e => e.target === ref.current && pressed.current === ref.current && onClose()} aria-label={title}><div className="box"><header><h2>{title}</h2><button className="ghost" aria-label="Đóng" onClick={onClose}>×</button></header>{children}</div></dialog>;
-}
-
 function CsvDialog({ onClose, onImport }) {
   const [text, setText] = useState(''), result = useMemo(() => (text.trim() ? questionsFromCsv(text) : null), [text]), template = useMemo(() => URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: 'text/csv' })), []);
   const read = async f => f && setText(decodeText(await f.arrayBuffer()));
@@ -159,10 +155,9 @@ function CsvDialog({ onClose, onImport }) {
 
 const PHASES = { voice: 'Đang tạo giọng đọc', scenes: 'Đang dựng cảnh', join: 'Đang ghép video' };
 /** Exports the whole video, or renders one scene when `scene` is given. */
-function RenderDialog({ project, scene, render, problems, meta, onPick, onClose }) {
+function RenderDialog({ project, scene, render, problems, meta, onPick, onVoices, onClose }) {
   const { running, part, error } = render, job = render.job?.scene === scene ? render.job : null, single = scene !== null, [height, setHeight] = useState(1080), [files, setFiles] = useState([]), [fault, setFault] = useState(''), started = useRef(false);
   const errors = problems.filter(x => x.level === 'error' && (!single || x.scene === scene)), tips = single ? [] : problems.filter(x => x.level === 'warn');
-  if (!single && pickVoice(project.voice, meta.voices)?.source === 'macOS') tips.unshift({ scene: 'settings', message: 'Giọng đọc macOS chỉ được dùng cho mục đích cá nhân (giấy phép của Apple). Hãy đổi sang giọng Google trước khi đăng công khai.' });
   const begin = () => render.start(single ? { height: 720, scene } : { height });
   useEffect(() => { if (single && !errors.length && !started.current) { started.current = true; begin(); } }); // a single scene starts right away
   useEffect(() => { if (!single) api.outputs(project.id).then(setFiles, () => {}); }, [single, project.id, job?.state]);
@@ -175,7 +170,7 @@ function RenderDialog({ project, scene, render, problems, meta, onPick, onClose 
       {tips.length > 0 && <div className="notice"><b>Xem lại trước khi đăng</b><ul>{tips.slice(0, 6).map((x, i) => <li key={i}><button className="link" onClick={() => onPick(x.scene)}>{x.message}</button></li>)}{tips.length > 6 && <li>và {tips.length - 6} điểm khác</li>}</ul></div>}
       {running && <div className="progress" role="status"><b>{status}</b><progress max={1} value={part} /><span>{job?.phase === 'join' ? 'Sắp xong…' : job?.left != null ? `Còn khoảng ${span(Math.max(1, job.left))}` : 'Đang tính thời gian…'}</span>{!single && <p className="hint">Bạn có thể đóng cửa sổ này và làm việc tiếp, video vẫn được dựng.</p>}</div>}
       {job?.state === 'cancelled' && <p className="hint">Đã hủy.</p>}
-      {message && <p className="error" role="alert">{message}</p>}
+      {message && <p className="error" role="alert">{message}{job?.setup && <> <button className="link" onClick={onVoices}>Cấu hình giọng đọc</button></>}</p>}
       {job?.state === 'done' && single && <video className="player" src={job.result.url} controls autoPlay />}
       {job?.state === 'done' && !single && <><p><b>Xong.</b> Video dài {span(job.result.seconds)}, {mb(job.result.size)}, dựng trong {span(job.elapsed / 1000)}{job.cached ? `, dùng lại ${job.cached} cảnh không đổi` : ''}.</p><video className="player" src={`/files/p/${project.id}/output/${job.result.video}`} controls /></>}
       {!single && files.length > 0 && <div className="files"><div className="row"><b>Đã xuất</b>{meta.mac && <button className="link" onClick={() => api.reveal(project.id).catch(e => setFault(e.message))}>Mở thư mục</button>}</div><ul>{files.slice(0, 12).map(f => <li key={f.name}><a href={f.url + '?download'}>{f.name}</a><span>{mb(f.size)}</span></li>)}</ul></div>}

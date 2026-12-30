@@ -93,9 +93,10 @@ export function normalizeProject(raw) {
   };
 }
 
-/** The voice a project uses: the chosen one, or the first of its language when none was chosen or it is not installed here. */
-export const pickVoice = (voice, voices) => voices.find(v => v.id === voice.id)
-  ?? (voice.id.startsWith('google:') ? { id: voice.id, lang: voice.lang, label: voice.id.slice(7), source: 'Google', missing: true } : voices.find(v => v.lang.slice(0, 2) === voice.lang.slice(0, 2)) ?? voices[0]);
+/** The chosen voice, or the first one of the project's language when none was chosen yet. A chosen voice that is not in the list is marked as missing. */
+export const pickVoice = ({ id, lang }, voices) => (id
+  ? voices.find(v => v.id === id) ?? { id, lang, source: id.split(':')[0], label: id.slice(id.indexOf(':') + 1), missing: true }
+  : voices.find(v => v.lang.slice(0, 2) === lang.slice(0, 2)) ?? voices[0]);
 
 // ---------- scenes ----------
 export function sceneList(p) {

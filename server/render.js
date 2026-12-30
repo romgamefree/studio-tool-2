@@ -45,7 +45,7 @@ export function startRender(project, { height = 1080, scene = null } = {}) {
   const job = { id: uid(), projectId: project.id, scene, state: 'running', phase: 'voice', done: 0, total: 0, cached: 0, frames: {}, reused: 0, totalFrames: 0, scenesAt: 0, startedAt: Date.now(), abort: new AbortController() };
   const awake = process.platform === 'darwin' ? spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}) : null; // no idle sleep during a long export
   jobs.set(job.id, job); active = job; for (const k of [...jobs.keys()].slice(0, -20)) jobs.delete(k);
-  render(job, project, height).then(result => Object.assign(job, { state: 'done', result }), e => { job.abort.abort(); /* stop the scenes still rendering */ Object.assign(job, job.cancelRequested ? { state: 'cancelled' } : { state: 'error', error: e.message }); })
+  render(job, project, height).then(result => Object.assign(job, { state: 'done', result }), e => { job.abort.abort(); /* stop the scenes still rendering */ Object.assign(job, job.cancelRequested ? { state: 'cancelled' } : { state: 'error', error: e.message, setup: e.setup }); })
     .finally(() => { awake?.kill(); job.endedAt = Date.now(); active = null; });
   return job.id;
 }
@@ -103,10 +103,11 @@ function renderScene(job, signal, onFrame) {
 async function join(plans, out, seconds, music, volume, signal) {
   const list = `${out}.txt`; await fs.writeFile(list, plans.map(p => `file '${(p.out + '.mp4').replaceAll("'", "'\\''")}'`).join('\n'));
   const args = ['-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', 0, '-i', list, '-f', 's16le', '-ar', RATE, '-ac', 1, '-i', 'pipe:0'];
-  let graph = '[1:a]aformat=channel_layouts=stereo[a]';
+  const stereo = 'pan=stereo|c0=c0|c1=c0'; // plain conversion to stereo would make everything 3 dB quieter than the preview
+  let graph = `[1:a]${stereo}[a]`;
   if (music) { // music ducks under the voice and fades out with the video
     args.push('-stream_loop', -1, '-i', music);
-    graph = `[1:a]aformat=channel_layouts=stereo,asplit[v][k];[2:a]aresample=${RATE},aformat=channel_layouts=stereo,volume=${volume}[m];[m][k]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=600[d];[v][d]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=0,afade=t=out:st=${Math.max(0, seconds - 1.5)}:d=1.5[a]`;
+    graph = `[1:a]${stereo},asplit[v][k];[2:a]aresample=${RATE},aformat=channel_layouts=stereo,volume=${volume}[m];[m][k]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=600[d];[v][d]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=0,afade=t=out:st=${Math.max(0, seconds - 1.5)}:d=1.5[a]`;
   }
   args.push('-filter_complex', graph, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', seconds, '-movflags', '+faststart', out);
   try {

@@ -8,9 +8,8 @@ import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import { run } from './media.js';
 import { ROOT, addAsset, createProject, defaultMedia, duplicateProject, httpError, listProjects, projectDir, readProject, saveProject, trashProject } from './store.js';
-try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* .env is optional */ }
-const { activeJob, cancelJob, getJob, renderThumb, startRender } = await import('./render.js');
-const { TTS_DIR, listVoices, resolveVoice, speak } = await import('./tts.js');
+import { activeJob, cancelJob, getJob, renderThumb, startRender } from './render.js';
+import { SOURCES, TTS_DIR, listSources, resolveVoice, speak } from './tts.js';
 
 const PORT = +(process.env.PORT || 5178), HOST = '127.0.0.1', dev = process.argv.includes('--dev');
 const app = express(); app.disable('x-powered-by');
@@ -27,8 +26,8 @@ const api = express.Router(); app.use('/api', api);
 const json = express.json({ limit: '4mb' });
 
 api.get('/meta', async (_q, res) => {
-  const [{ voices, notes }, d] = await Promise.all([listVoices(), defaultMedia()]);
-  res.json({ voices, notes, google: !!process.env.GOOGLE_TTS_API_KEY, mac: process.platform === 'darwin', transition: { inSec: d.transition.inSec, outSec: d.transition.outSec } });
+  const [sources, d] = await Promise.all([listSources(), defaultMedia()]);
+  res.json({ sources: sources.map(({ voices, ...s }) => s), voices: sources.flatMap(s => s.voices), mac: process.platform === 'darwin', transition: { inSec: d.transition.inSec, outSec: d.transition.outSec } });
 });
 api.get('/projects', async (_q, res) => res.json(await listProjects()));
 api.post('/projects', json, async (q, res) => res.json(await createProject(String(q.body?.name ?? ''))));
@@ -49,11 +48,19 @@ api.post('/projects/:id/assets', async (q, res) => {
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
+// Setting up the sources of voices. The answers say whether a key or account works, never what it is.
+const source = q => SOURCES.find(s => s.id === q.params.source) ?? (() => { throw httpError(404, 'Không có nguồn giọng này.'); })();
+api.get('/sources/:source', async (q, res) => res.json(await source(q).status()));
+api.put('/sources/:source', json, async (q, res) => { await source(q).connect(q.body ?? {}); res.json(await source(q).status()); });
+api.delete('/sources/:source', async (q, res) => { await source(q).disconnect(q.query); res.json(await source(q).status()); });
+api.post('/sources/:source/deploy', async (q, res) => { if (!source(q).deploy) throw httpError(404, 'Nguồn giọng này không cần cài.'); await source(q).deploy(); res.json(await source(q).status()); });
+
 api.post('/tts', json, async (q, res) => {
   const v = q.body?.voice ?? {}, voice = { id: String(v.id ?? ''), lang: String(v.lang ?? 'vi-VN'), rate: Math.min(1.6, Math.max(.6, +v.rate || 1)) }, lines = Object.entries(q.body?.lines ?? {}).filter(([, t]) => typeof t === 'string' && t.trim()).slice(0, 5);
-  const found = await resolveVoice(voice);
-  const spoken = await Promise.all(lines.map(async ([k, t]) => { const s = await speak({ ...voice, id: found.id }, t.slice(0, 600)); return [k, { url: `/files/tts/${s.hash}.wav`, duration: s.duration }]; }));
-  res.json({ voice: found, lines: Object.fromEntries(spoken) });
+  const found = await resolveVoice(voice), spoken = {};
+  // one line after another: a preview then keeps a single Modal container busy instead of starting three
+  for (const [k, t] of lines) { const s = await speak({ ...voice, id: found.id }, t.slice(0, 600)); spoken[k] = { url: `/files/tts/${s.hash}.wav`, duration: s.duration }; }
+  res.json({ voice: found, lines: spoken });
 });
 
 api.post('/projects/:id/render', json, async (q, res) => res.json({ job: startRender(await readProject(q.params.id), { height: q.body?.height, scene: q.body?.scene ?? null }) }));
@@ -86,8 +93,8 @@ app.use('/assets', express.static(path.join(ROOT, 'assets'), { maxAge: '1h' }));
 if (dev) { const { createServer } = await import('vite'); app.use((await createServer({ configFile: path.join(ROOT, 'vite.config.js'), server: { middlewareMode: true, host: HOST }, appType: 'spa' })).middlewares); }
 else { app.use(express.static(path.join(ROOT, 'dist'))); app.get('/{*any}', (_q, res) => res.sendFile('index.html', { root: path.join(ROOT, 'dist') })); }
 
-// The log gets a full trace only for programming and system errors, not for expected ones such as a wrong key.
-app.use((e, _q, res, _n) => { const status = e.status ?? e.statusCode ?? 500; if (status >= 500) console.error(e.name === 'Error' && !e.code ? e.message : e); if (!res.headersSent) res.status(status).json({ error: status >= 500 && !e.message ? 'Có lỗi xảy ra.' : e.message }); });
+// The log gets a full trace only for programming and system errors, not for expected ones such as a missing login.
+app.use((e, _q, res, _n) => { const status = e.status ?? e.statusCode ?? 500; if (status >= 500) console.error(e.name === 'Error' && !e.code ? e.message : e); if (!res.headersSent) res.status(status).json({ error: status >= 500 && !e.message ? 'Có lỗi xảy ra.' : e.message, setup: e.setup }); });
 
 try { await Promise.all([run('ffmpeg', ['-version']), run('ffprobe', ['-version'])]); } catch (e) { console.error(`${e.message}\nCài bằng lệnh: brew install ffmpeg`); process.exit(1); }
 const server = app.listen(PORT, HOST, () => console.log(`Mở trình duyệt tại http://localhost:${PORT}`));

@@ -48,6 +48,8 @@ test('speech is trimmed and levelled, and clips mix at exact samples', async () 
   const tone = (sec, a, pad = 0) => Int16Array.from({ length: (sec + 2 * pad) * RATE }, (_, i) => (i < pad * RATE || i >= (pad + sec) * RATE ? 0 : a * 32767 * Math.sin(i / 20)));
   const quiet = cleanSpeech(tone(1, .05, .5)), loud = cleanSpeech(tone(1, .9, .5)), peak = a => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   for (const c of [quiet, loud]) assert.ok(c.length > RATE && c.length < 1.2 * RATE); assert.ok(Math.abs(peak(quiet) - peak(loud)) < 400); assert.equal(cleanSpeech(new Int16Array(RATE)).length, 0);
+  const pieces = (...p) => Int16Array.from(p.flatMap(([sec, a]) => [...tone(sec, a)])), word = [.5, .3], pause = [.2, 0], alone = cleanSpeech(pieces(word, pause)).length;
+  assert.equal(cleanSpeech(pieces(word, pause, [.03, .3])).length, alone, 'a cut-off sound at the very end is dropped'); assert.ok(cleanSpeech(pieces(word, pause, [.08, .3], [.1, 0])).length > alone + .2 * RATE, 'a short last word stays');
   const f = path.join(dir, 'a.wav'); await fs.writeFile(f, wavBuffer(quiet)); assert.deepEqual(await readWav(f), quiet);
   const one = Int16Array.of(16384), out = mix([{ pcm: one, at: .5 }, { pcm: Int16Array.of(32767), at: .25 }, { pcm: Int16Array.of(32767), at: .25 }], RATE), pcm = new Int16Array(out.buffer, out.byteOffset, RATE);
   assert.ok(Math.abs(pcm[RATE / 2] - 16384) < 3); assert.ok(pcm[RATE / 4] < 32767 && pcm[RATE / 4] > 30000, 'loud peaks are limited, not clipped');

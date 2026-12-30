@@ -53,19 +53,33 @@ File tải từ trang khác (Vecteezy, YouTube Audio Library...) có điều ki�
 
 ## Giọng đọc
 
-**Giọng macOS** (như Linh) dùng được ngay, nhưng giấy phép của Apple chỉ cho dùng với mục đích cá nhân, không cho dùng khi chia sẻ công khai hoặc kiếm tiền. Hãy coi đây là giọng để làm nháp.
+Có hai nguồn giọng, đều cấu hình trên web: bấm **Cấu hình giọng đọc** ở trang chủ, hoặc **Cấu hình** trong **Cài đặt chung → Giọng đọc**. Cần ít nhất một nguồn. Mỗi video chọn nguồn và giọng riêng.
 
-**Giọng Google** dùng cho video đăng YouTube. Cách thêm:
+| | Model trên Modal | Google Cloud |
+|---|---|---|
+| Giọng | 25 giọng Việt cả ba miền | Khoảng 40 giọng Việt, thêm các giọng Anh |
+| Cần có | Tài khoản [Modal](https://modal.com) | Khóa API của dự án Google Cloud đã bật thanh toán |
+| Chi phí | Khoảng 5 cent cho video 100 câu. Gói Starter của Modal có sẵn 30 USD mỗi tháng ([bảng giá](https://modal.com/pricing)) | Giọng Chirp 3 HD miễn phí 1 triệu ký tự mỗi tháng, sau đó 30 USD cho mỗi 1 triệu ([bảng giá](https://cloud.google.com/text-to-speech/pricing), tháng 12/2026). Video 100 câu dùng khoảng 9.000 ký tự |
+| Tốc độ | Câu đầu sau lúc nghỉ chờ khoảng 10 giây, các câu sau 1–4 giây | Không phải chờ khởi động |
 
-1. Vào [Google Cloud Console](https://console.cloud.google.com), tạo một dự án và bật thanh toán (billing).
-2. Bật [Cloud Text-to-Speech API](https://console.cloud.google.com/apis/library/texttospeech.googleapis.com).
-3. Vào [Credentials](https://console.cloud.google.com/apis/credentials), chọn **Create credentials → API key**. Ở phần **API restrictions**, chỉ cho phép Cloud Text-to-Speech API.
-4. Chép file `.env.example` thành `.env`, dán khóa vào sau `GOOGLE_TTS_API_KEY=`.
-5. Tắt rồi chạy lại `npm start`. Giọng Google sẽ hiện trong **Cài đặt chung → Giọng**.
+### Model trên Modal
 
-Một video 100 câu dùng khoảng 9.000 ký tự. Tháng 12/2026, Google miễn phí 1 triệu ký tự mỗi tháng cho giọng Chirp 3 HD, sau đó tính 30 USD cho mỗi 1 triệu ký tự ([bảng giá](https://cloud.google.com/text-to-speech/pricing)). Câu đã đọc được lưu lại nên sửa và xuất lại không tốn thêm.
+Model là [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo), mã nguồn mở. Giấy phép Apache-2.0 cho dùng cả model lẫn các giọng có sẵn trong video kiếm tiền.
 
-Không gửi file `.env` cho người khác.
+1. Cài [uv](https://docs.astral.sh/uv/) bằng lệnh `brew install uv`. Web dùng công cụ này để đưa chương trình đọc lên Modal.
+2. Chọn tài khoản. Nếu máy đã đăng nhập Modal bằng dòng lệnh thì tài khoản có sẵn trong danh sách. Nếu chưa, tạo token tại [modal.com/settings/tokens](https://modal.com/settings/tokens) rồi dán vào ô.
+3. Bấm **Cài lên Modal**. Mỗi tài khoản chỉ cần cài một lần.
+
+Có thể thêm nhiều tài khoản và đổi qua lại lúc nào cũng được. Câu đã đọc bằng tài khoản này không phải đọc lại bằng tài khoản kia.
+
+### Google Cloud
+
+Dán khóa vào ô **Khóa API**. Các bước lấy khóa nằm trong mục **Cách lấy khóa** ngay dưới ô đó. Khóa phải tạo trong Google Cloud Console; khóa của Google AI Studio (bắt đầu bằng `AQ.`) chỉ dùng được cho Gemini.
+
+### Khi làm video
+
+- **Đọc sai tên riêng hoặc số:** mở câu hỏi, gõ lại cách đọc vào ô **Đọc câu hỏi** hoặc **Đọc đáp án**. Với giọng Modal, đổi một chữ hay dấu câu cũng cho ra bản đọc khác.
+- **Không tốn thêm:** câu đã đọc được lưu lại, nên sửa hình, đổi tốc độ đọc hay xuất lại đều không gọi Modal hay Google nữa.
 
 ## File nằm ở đâu
 
@@ -76,6 +90,7 @@ Tất cả nằm trong thư mục `data/`:
 | `data/projects/<mã>/output/` | Video và thumbnail đã xuất. Mở nhanh bằng nút **Mở thư mục** |
 | `data/projects/<mã>/assets/` | Ảnh, nền, nhạc đã tải lên |
 | `data/projects/<mã>/cache/` | Các cảnh đã dựng, để lần xuất sau chỉ dựng lại cảnh có sửa |
+| `data/settings.json` | Khóa Google và token Modal đã nhập trên web. Đừng gửi file này cho người khác |
 | `data/trash/` | Video đã xóa trong web. Muốn lấy lại thì chuyển thư mục về `data/projects/` và bỏ phần `-` cùng dãy số ở cuối tên |
 
 Xóa thư mục `cache` lúc nào cũng được khi cần thêm dung lượng, web sẽ tạo lại. Muốn sao lưu thì chép cả thư mục `data/`.
@@ -89,11 +104,14 @@ Xóa thư mục `cache` lúc nào cũng được khi cần thêm dung lượng, 
 
 ```bash
 npm run dev     # tự tải lại khi sửa giao diện
-npm test        # 25 bài kiểm thử, gồm một lần xuất video thật
+npm test        # 28 bài kiểm thử, gồm một lần xuất video thật
 ```
 
 - `shared/`: mô hình dữ liệu, dòng thời gian và phần vẽ từng cảnh. Trình duyệt và máy chủ dùng chung nên bản xem trước giống video xuất ra.
 - `server/`: lưu dự án, giọng đọc, xử lý nền và chuyển cảnh, dựng video.
+- `modal/`: chương trình đọc chạy trên Modal và danh sách giọng. Sửa xong thì bấm **Cài lại giọng đọc** trên web, hoặc chạy `npm run voice:deploy` rồi khởi động lại web.
 - `web/`: giao diện React.
+
+Muốn thêm một nguồn giọng nữa: viết một module theo mẫu `server/tts-google.js`, thêm vào `SOURCES` trong `server/tts.js`, rồi thêm một thẻ trong `web/Voices.jsx`.
 
 Phông chữ Be Vietnam Pro dùng theo giấy phép SIL Open Font License (`assets/fonts/OFL.txt`).
