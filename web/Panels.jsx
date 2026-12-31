@@ -68,6 +68,62 @@ function LetterPicker({question:q,onChange}) {
   </div>;
 }
 
+function SearchHint({label,value,onChange,video=false,placeholder}){
+  const term=value.trim()||placeholder?.trim();
+  const kind=video?'video':'ảnh';
+  return <div className="searchHint">
+    <Text label={label} max={120} value={value} onChange={onChange} placeholder={placeholder||'Gợi ý tìm '+kind}/>
+    {term && <a href={'https://www.google.com/search?tbm='+(video?'vid':'isch')+'&q='+encodeURIComponent(term)}
+      target="_blank" rel="noopener noreferrer" aria-label={'Tìm '+kind+': '+term}>Tìm {kind} ↗</a>}
+  </div>;
+}
+
+function FactPanel({project,index,set,notify}){
+  const f=project.questions[index].fact;
+  const path=['questions',index,'fact'];
+  const update=(key,v)=>set([...path,key],v);
+  const [busy,setBusy]=useState(false);
+  async function uploadSlides(event){
+    const files=Array.from(event.target.files).sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
+    event.target.value='';
+    if(!files.length) return;
+    if(files.length<3 || files.length>5) return notify('Chọn từ 3 đến 5 ảnh.','error');
+    setBusy(true);
+    try{
+      const slides=Array(5).fill(null);
+      for(const [i,file] of files.entries()) slides[i]=await uploadImage(project.id,'image',file);
+      update('slides',slides); update('count',files.length);
+    }catch(e){notify(e.message,'error');}
+    finally{setBusy(false);}
+  }
+  return <fieldset className="options">
+    <legend>Kiến thức sau đáp án</legend>
+    <div className="segments" role="radiogroup" aria-label="Kiến thức sau đáp án">
+      {Object.entries({off:'Tắt',video:'Video',slides:'Trình chiếu'}).map(([mode,label])=>
+        <button key={mode} role="radio" aria-checked={mode===f.mode} onClick={()=>update('mode',mode)}>{label}</button>)}
+    </div>
+    {f.mode!=='off' && <>
+      <Text label="Thông tin đáng nhớ" max={160} rows={3} value={f.text} onChange={s=>update('text',s)} placeholder="Ví dụ: Cá ngựa đực mang trứng trong túi ấp và sinh con."/>
+      <Range label="Thời lượng" min={4} max={7} step={.5} value={f.seconds} onChange={n=>update('seconds',n)} show={n=>n+' giây'}/>
+      <Toggle label="Đọc thông tin bằng giọng đã chọn" value={f.read} onChange={v=>update('read',v)}/>
+      {f.read && <small>Nếu lời đọc dài hơn, cảnh tự kéo dài để không cắt tiếng.</small>}
+      {f.mode==='video'?<>
+        <SearchHint label="Từ khóa tìm video" value={f.videoQuery} video onChange={v=>update('videoQuery',v)} placeholder={f.text}/>
+        <MediaField project={project} kind="fact" label="Video minh họa" accept="video/*" value={f.video} onChange={v=>update('video',v)} notify={notify} fallback="Chọn video" reset="Bỏ video"/>
+        <small>Dùng tối đa 7 giây đầu, tắt âm gốc và tự lặp nếu clip ngắn.</small>
+      </>:<>
+        <Range label="Số ảnh" min={3} max={5} value={f.count} onChange={n=>update('count',n)}/>
+        <label className="filebtn">{busy?'Đang tải…':'Gắn 3–5 ảnh theo tên tệp'}<input type="file" accept="image/*" multiple disabled={busy} onChange={uploadSlides}/></label>
+        <div className="pair clueGrid">{f.slides.slice(0,f.count).map((ref,i)=>
+          <div key={i} className="field">
+            <ImageField project={project} label={'Ảnh kiến thức '+(i+1)} value={ref} notify={notify} onChange={v=>set([...path,'slides',i],v)}/>
+            <SearchHint label={'Từ khóa ảnh '+(i+1)} value={f.imageQueries[i]} onChange={v=>set([...path,'imageQueries',i],v)} placeholder={f.text}/>
+          </div>)}</div>
+      </>}
+    </>}
+  </fieldset>;
+}
+
 export function QuestionPanel({ project, index, set, actions, notify, note }) {
   const q = project.questions[index], at = k => ['questions', index, k], group = useId();
   const options = (list, answer = q.answer) => { set(at('options'), list); set(at('answer'), Math.min(answer, list.length - 1)); };
@@ -92,7 +148,15 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
         </select></label>
         <small>Tiêu đề chung: {project.guess.title} · Đổi trong Cài đặt chung.</small>
       </> : <Text label="Câu hỏi" rows={2} max={200} value={q.text} onChange={v => set(at('text'), v)} placeholder={project.avoid?"Ví dụ: Đi biển hay leo núi?":"Ví dụ: Thủ đô của Nhật Bản là gì?"} focus={!q.text} hint={note} />}
-      {project.avoid ? <>
+      {project.template==='video'?<>
+        <SearchHint video label="Từ khóa tìm video gợi ý" value={q.keywords[0]} onChange={v=>set([...at('keywords'),0],v)} placeholder={q.text}/>
+        <MediaField project={project} label="Video gợi ý" kind="clue" accept="video/*" value={q.clip} notify={notify} fallback="Chọn hoặc thả clip" reset="Bỏ clip" onChange={v=>{
+          set(at('clip'),v?{file:v.file,name:v.name}:null);
+          set(at('image'),v?.poster??null);
+        }}/>
+        <small>Dùng tối đa 30 giây đầu, tự lặp và tắt âm gốc. Chỉnh thời gian đếm ở Cài đặt chung.</small>
+        <ImageField project={project} label="Ảnh khi công bố (tùy chọn)" value={q.answerImage} onChange={v=>set(at('answerImage'),v)} notify={notify} empty="Để trống để tiếp tục phát clip"/>
+      </> : project.avoid ? <>
         <Text label="Lựa chọn của người dẫn" max={100} value={q.avoid} onChange={v=>set(at('avoid'),v)} placeholder="Ví dụ: Leo núi" hint="Người xem tự cộng một điểm nếu chọn khác bạn."/>
         <ImageField project={project} label="Ảnh bật mí khi hết giờ" value={q.answerImage} onChange={v=>set(at('answerImage'),v)} notify={notify} empty="Để trống để hiện lựa chọn bằng chữ"/>
       </> : project.board ? <fieldset className="options">
@@ -117,21 +181,23 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
       </fieldset>}
       {project.guess ? <>
         <div role="radiogroup" aria-label="Số hình gợi ý" className="segments">
-          {[1,2,3,4].map(n=><button key={n} role="radio" aria-checked={q.count===n} onClick={()=>set(at('count'),n)}>{n} hình</button>)}
+          {[1,2,3,4].map(n=><button key={n} role="radio" aria-checked={q.count===n} onClick={()=>set(at('count'),n)}>{n} {project.template==='emoji'?'emoji':'hình'}</button>)}
         </div>
         <div className="pair clueGrid">
           {clueSlots.slice(0,q.count).map((slot,i)=><div className="field" key={slot}>
-            <ImageField project={project} label={'Hình '+(i+1)} empty={'Chọn hoặc thả '+(index+1)+'-'+(i+1)+'.png'} value={q[slot]} onChange={v=>set(at(slot),v)} notify={notify}/>
-            <Text label={'Từ khóa '+(i+1)} max={120} placeholder="Gợi ý tìm ảnh" value={q.keywords[i]} onChange={v=>set([...at('keywords'),i],v)}/>
+            {project.template==='emoji' && <label className="field">Emoji {i+1}<input style={{fontSize:30,textAlign:'center'}} placeholder="🐘" maxLength={32} value={q.keywords[i]} disabled={!!q[slot]} onChange={e=>set([...at('keywords'),i],e.target.value.trim())}/></label>}
+            <ImageField project={project} label={(project.template==='emoji'?'Icon thay emoji ':'Hình ')+(i+1)} empty={'Chọn hoặc thả '+(index+1)+'-'+(i+1)+'.png'} value={q[slot]} onChange={v=>set(at(slot),v)} notify={notify}/>
+            {project.template!=='emoji' && <SearchHint label={'Từ khóa '+(i+1)} value={q.keywords[i]} onChange={v=>set([...at('keywords'),i],v)}/>}
           </div>)}
         </div>
-        <small>Từ khóa chỉ dùng để tìm ảnh, không hiện trong video. Gắn hàng loạt: {index+1}-1.png, {index+1}-2.png…</small>
+        <small>{project.template==='emoji'?'Dán một emoji mỗi ô (Mac: Control + Command + Space). Xóa icon riêng để dùng lại emoji.':'Từ khóa chỉ dùng để tìm ảnh, không hiện trong video.'} Gắn hàng loạt: {index+1}-1.png, {index+1}-2.png…</small>
         <ImageField project={project} label="Ảnh khi công bố (tùy chọn)" value={q.answerImage} onChange={v=>set(at('answerImage'),v)} notify={notify} empty="Để trống để giữ các hình gợi ý"/>
       </> : <div className="pair">
         <ImageField project={project} label="Ảnh lúc hỏi" value={q.image} onChange={v => set(at('image'), v)} notify={notify} />
         <ImageField project={project} label="Ảnh lúc hiện đáp án" value={q.answerImage} onChange={v => set(at('answerImage'), v)} notify={notify} empty="Để trống thì giữ ảnh lúc hỏi" />
       </div>}
       </>}
+      <FactPanel project={project} index={index} set={set} notify={notify}/>
       <details open={!!(q.ask || q.say)}><summary>Sửa lời đọc</summary>
         <Text label="Đọc câu hỏi" rows={2} max={400} value={q.ask} onChange={v => set(at('ask'), v)} placeholder={project.guess ? "Để trống nếu chỉ đếm giờ" : q.text} hint={project.guess ? "Không đọc tên đáp án trong phần này." : "Dùng khi giọng đọc sai tên riêng hoặc số."} />
         {!project.board && <Text label="Đọc đáp án" rows={2} max={400} value={q.say} onChange={v => set(at('say'), v)} placeholder={project.avoid ? q.avoid : project.guess ? q.text : q.options[q.answer] ? q.options[q.answer] + '.' : ''} hint="Có thể thêm một câu giải thích ngắn." />}
@@ -323,8 +389,9 @@ export function SettingsPanel({ project, set, meta, notify, openVoices, want }) 
         <option value="cover">Phủ kín khung</option><option value="contain">Giữ trọn ảnh</option>
       </select></label>
     </> : project.guess ? <>
-      <h3>{project.template==='word'?'Đoán ô chữ':'Đoán qua hình ảnh'}</h3>
+      <h3>{project.template==='emoji'?'Nhìn emoji đoán đáp án':project.template==='video'?'Nhìn video đoán đáp án':project.template==='word'?'Đoán ô chữ':'Đoán qua hình ảnh'}</h3>
       <Text label="Tiêu đề chung" value={project.guess.title} max={100} onChange={v=>set(['guess','title'],v)} placeholder="Đoán tên con vật"/>
+      {project.template!=='video' && <>
       <label className="field">Ký hiệu giữa các hình<select value={project.guess.separator} onChange={e=>set(['guess','separator'],e.target.value)}>
         {['','→','&'].map(v=><option key={v} value={v}>{v||'Không dùng'}</option>)}
       </select></label>
@@ -338,6 +405,7 @@ export function SettingsPanel({ project, set, meta, notify, openVoices, want }) 
         {project.template==='word'?<small>Chọn chữ mở sẵn trong từng câu hoặc tạo bằng prompt ChatGPT.</small>:<label className="field">Chữ cái cho trước<select value={project.guess.hint} onChange={e=>set(['guess','hint'],e.target.value)}>
           <option value="none">Không gợi ý</option><option value="first">Chữ đầu</option><option value="random">Một chữ ngẫu nhiên</option>
         </select></label>}
+      </>}
       </>}
       <Toggle label="Hiện thang độ khó" value={project.guess.showLevels} onChange={v=>set(['guess','showLevels'],v)}/>
       <Toggle label="Tên độ khó bằng tiếng Anh" value={project.guess.english} onChange={v=>set(['guess','english'],v)}/>

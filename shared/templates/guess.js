@@ -1,9 +1,23 @@
+import codes from '../emoji-codes.json' with {type:'json'};
+
+// File names from @twemoji/svg. Preserve variation selectors in joined sequences.
+const icons=new Set(codes);
+export function emojiRef(value=''){
+  const glyph=value.trim();
+  const code=Array.from(glyph.includes('‍')?glyph:glyph.replaceAll('️',''),c=>c.codePointAt(0).toString(16)).join('-');
+  return icons.has(code)?{file:code+'.svg',emoji:true,cutout:true}:null;
+}
+export const emojiSamples=[['Voi','🐘'],['Cá ngựa','🐟','🐴'],['Xe đạp điện','🚲','🔋','⚡'],['Đầu voi đuôi chuột','👤','🐘','🔚','🐭']];
 export const levels = ['Dễ', 'Trung bình', 'Khó', 'Cực khó'];
 export const englishLevels = ['Easy', 'Medium', 'Hard', 'Impossible'];
 export const clueSlots = ['image','image2','image3','image4'];
 export const guessDefaults = {title:'Đoán quốc kỳ',showLevels:true,english:false,separator:'',tiles:'off',spaces:true,stagger:true,flip:true,hint:'none'};
 export const guessFields = () => ({count:1,keywords:['','','',''],image2:null,image3:null,image4:null});
+export const videoHeader='dap_an;do_kho;video_goi_y;loi_doc_cau_hoi;loi_doc_dap_an';
+export const videoCsv='\ufeff'+videoHeader+'\nVoi;1;elephant drinking water with trunk;Đây là con vật nào?;Đó là con voi!\nCá ngựa;3;seahorse swimming underwater;Bạn nhận ra sinh vật này không?;Đây là cá ngựa!';
 export const guessHeader = 'dap_an;do_kho;hinh_1;hinh_2;hinh_3;hinh_4;loi_doc_cau_hoi;loi_doc_dap_an';
+export const emojiHeader=guessHeader.replaceAll('hinh_','emoji_');
+export const emojiCsv='\ufeff'+emojiHeader+'\n'+emojiSamples.map(([answer,...icons],i)=>[answer,i+1,...icons,...Array(4-icons.length).fill(''),'Bạn đoán ra chưa?',answer+'!'].join(';')).join('\n');
 export const guessCsv = '\ufeff' + guessHeader + '\nQuả táo;1;Quả táo;;;;;Đó là quả táo!\nCá ngựa;2;Con cá;Con ngựa;;;;\nXe đạp điện;3;Chiếc xe;Bàn chân đạp;Tia điện;;;\nĐầu voi đuôi chuột;4;Cái đầu;Con voi;Cái đuôi;Con chuột;;';
 
 export const wordHeader=guessHeader.replace('do_kho;', 'do_kho;vi_tri_goi_y;');
@@ -17,12 +31,18 @@ export function validPositions(text,positions) {
     .sort((a,b)=>a-b).slice(0,Math.max(0,n-1));
 }
 
-export function parseGuess([header,...rows], make, word=false) {
+export function parseGuess([header,...rows], make, word=false, video=false, emoji=false) {
   const cols = header?.map(s=>s.toLowerCase()) ?? [];
   const questions = [], errors = [];
+  if(emoji){
+    if(!cols.includes('emoji_1') || cols.some(c=>!emojiHeader.split(';').includes(c))) return {questions,errors:['Hãy dùng mẫu emoji_1 đến emoji_4.']};
+    cols.forEach((c,i)=>{cols[i]=c.replace('emoji_','hinh_');});
+  }
+  if(video && (!cols.includes('dap_an') || cols.some(c=>!videoHeader.split(';').includes(c)) || new Set(cols).size!==cols.length))
+    return {questions,errors:['Hãy dùng mẫu Nhìn video đoán đáp án, bắt buộc có cột dap_an.']};
   if (word && !cols.includes('vi_tri_goi_y'))
     return {questions,errors:['Mẫu Đoán ô chữ cần cột vi_tri_goi_y. Ghi 0 để ẩn hết.']};
-  if (!cols.includes('dap_an') || new Set(cols).size!==cols.length || cols.some(c=>!(word?wordHeader:guessHeader).split(';').includes(c)))
+  if (!cols.includes('dap_an') || new Set(cols).size!==cols.length || cols.some(c=>!(video?videoHeader:word?wordHeader:guessHeader).split(';').includes(c)))
     return {questions, errors:[word?'Kiểm tra tên cột theo mẫu Đoán ô chữ, bắt buộc có dap_an và vi_tri_goi_y.':'Hãy dùng mẫu Đoán qua hình ảnh, bắt buộc có cột dap_an.']};
   rows.forEach((row,i)=>{
     const get = key=>row[cols.indexOf(key)] || '';
@@ -34,7 +54,12 @@ export function parseGuess([header,...rows], make, word=false) {
       return;
     }
     const keywords=clueSlots.map((_,j)=>get('hinh_'+(j+1)));
+    if(video) keywords[0]=get('video_goi_y');
     const count=Math.max(1,keywords.findLastIndex(Boolean)+1);
+    if(emoji && keywords.slice(0,count).some(v=>!emojiRef(v))){
+      errors.push('Dòng '+(i+2)+': Điền liên tiếp từ emoji_1, mỗi ô đúng một emoji được hỗ trợ.');
+      return;
+    }
     if (keywords.some(v=>v.length>120) || (count>1 && keywords.slice(0,count).some(v=>!v))) {
       errors.push('Dòng '+(i+2)+': Điền hình liên tiếp từ hinh_1, tối đa 120 ký tự mỗi hình.');
       return;
@@ -45,7 +70,7 @@ export function parseGuess([header,...rows], make, word=false) {
       ![1,2,3,4].includes(level) ? 'Độ khó phải từ 1 đến 4.' :
       Math.max(ask.length,say.length)>400 ? 'Lời đọc quá dài.' : '';
     if (error) errors.push('Dòng '+(i+2)+': '+error);
-    else questions.push(make({...guessFields(),...(word?{positions:validPositions(text,positions)}:{}),text,level,ask,say,options:[],count,keywords}));
+    else questions.push(make({...guessFields(),...(video?{clip:null}:{}),...(word?{positions:validPositions(text,positions)}:{}),text,level,ask,say,options:[],count,keywords},i));
   });
   return {questions,errors};
 }
@@ -89,11 +114,17 @@ export function guessScene(p,{lead,tail,d,speak,sfx},kit) {
         }
         txt(label.toUpperCase(),29,y,36,{align:'left',fill:active?cyan:'#e2eaff',lw:active?0:6,max:246});
       });
-      const keys=done && images.answer ? ['answer'] : clueSlots.slice(0,p.count);
+      // A transparent window exposes the synchronized video underneath the canvas.
+      const showClip=p.clip && !(done && images.answer);
+      if(showClip){
+        rect(374,200,1172,668,34,'white');
+        x.save(); rr(384,210,1152,648,24); x.clip(); x.clearRect(384,210,1152,648); x.restore();
+      }
+      const keys=showClip?[]:done && images.answer ? ['answer'] : clueSlots.slice(0,p.count);
       const separator=p.separator==='+'?'':p.separator;
       const count=keys.length, gap=separator?108:48;
       const total=count===1?1080:p.showLevels?1370:1660;
-      const width=(total-gap*(count-1))/count;
+      const width=count?(total-gap*(count-1))/count:0;
       const height=tiles?408:535, center=tiles?451:532;
       // Keep portrait and square clues close together when height limits their width.
       const widths=keys.map(key=>{

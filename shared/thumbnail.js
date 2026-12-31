@@ -1,3 +1,4 @@
+import { emojiRef } from './templates/guess.js';
 // Thumbnail layout coordinates use a 1280 × 720 design surface.
 export const layouts = {
   3:{name:'Ba hình', slots:3},
@@ -15,7 +16,7 @@ export function galleryInput(project,clueSlots) {
   const {thumb:t,questions}=project;
   const start=questions[t.question]?t.question:0;
   const pool=[...questions.slice(start),...questions.slice(0,start)].flatMap(q=>{
-    const refs=project.guess?clueSlots.slice(0,q.count).map(k=>q[k]):[q.image??q.answerImage];
+    const refs=project.guess?clueSlots.slice(0,q.count).map((k,i)=>q[k]??(project.template==='emoji'?emojiRef(q.keywords[i]):null)):[q.image??q.answerImage];
     return refs.filter(Boolean).map(image=>({image,label:project.avoid?q.avoid:project.guess?q.text:''}));
   });
   const images={}, labels=[];

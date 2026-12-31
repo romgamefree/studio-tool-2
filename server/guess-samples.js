@@ -1,3 +1,4 @@
+import { ffmpeg } from './media.js';
 import { createCanvas } from '@napi-rs/canvas';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -28,6 +29,11 @@ export async function seedPictures(project, dir) {
     await fs.writeFile(path.join(dir,'assets',file),bytes);
     if(project.template==='word') project.questions[i].positions=[[1,4,5],[1,3],[6],[]][i];
     Object.assign(project.questions[i],{text,image:{file,cutout:false}});
+    if(project.template==='video'){
+      const q=project.questions[i];
+      q.keywords[0]=['Japan','France','Bangladesh','Djibouti'][i]+' flag waving in wind';
+      q.clip=await wavingFlag(canvas,dir,bytes,text);
+    }
   }
 }
 
@@ -61,4 +67,25 @@ export async function seedPizza(project,dir) {
   const bytes=canvas.toBuffer('image/png'), file='img-'+createHash('sha1').update(bytes).digest('hex').slice(0,12)+'.png';
   await fs.writeFile(path.join(dir,'assets',file),bytes);
   project.questions[0].answerImage={file,cutout:false};
+}
+
+// Self-contained silent starter clips. Animate the cloth in vertical strips for a seamless loop.
+async function wavingFlag(flag,dir,bytes,text){
+  const file='clue-'+createHash('sha1').update('wave1').update(bytes).digest('hex').slice(0,12)+'.mp4';
+  const canvas=createCanvas(480,270),x=canvas.getContext('2d'),frames=[];
+  const sky=x.createLinearGradient(0,0,0,270);
+  sky.addColorStop(0,'#247ad2'); sky.addColorStop(1,'#bceaff');
+  const w=330,h=w*flag.height/flag.width;
+  for(let frame=0;frame<48;frame++){
+    x.fillStyle=sky; x.fillRect(0,0,480,270);
+    x.fillStyle='#e5ebf5'; x.fillRect(68,15,7,255);
+    for(let j=0;j<w;j+=3){
+      const u=j/w, angle=2*Math.PI*(u*1.3-frame/48), y=(270-h)/2+16*u*Math.sin(angle);
+      x.drawImage(flag,u*flag.width,0,3*flag.width/w,flag.height,75+j,y,3,h);
+      x.fillStyle='rgba(0,18,55,'+(.12+.11*Math.cos(angle))+')';x.fillRect(75+j,y,3,h);
+    }
+    frames.push(Buffer.from(x.getImageData(0,0,480,270).data.buffer));
+  }
+  await ffmpeg(['-f','rawvideo','-pix_fmt','rgba','-s','480x270','-r',24,'-i','pipe:0','-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',path.join(dir,'assets',file)],{input:Buffer.concat(frames)});
+  return {file,name:text+'.mp4'};
 }

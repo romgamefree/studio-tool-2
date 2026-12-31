@@ -1,0 +1,167 @@
+@title How to Deal With Loneliness
+@time 02:13
+@zoom hold
+@face sleepy
+@sfx knock
+Me: Có ai còn thức không?
+@pause 0.3
+Anxiety: tao
+@zoom snap
+@face deadpan
+@sfx thud
+Me: trừ mày ra
+Brain: Đang ngủ.
+@face angry
+@sfx spring
+Me: Thế ai đang trả lời tao?
+@face worried
+@sfx hush
+Heart: Lại thấy cô đơn à?
+Me: ừ
+@face warm
+@sfx sparkle
+Me: Tao vừa được nhận việc.
+@face shocked
+@sfx spring
+Heart: ỦA! Sao giờ mới kể?
+Me: Tại tao mở danh bạ ra…
+@pause 0.8
+@zoom slow
+@face sad
+@sfx hush
+Me: rồi chẳng biết gọi cho ai.
+@pause 1
+Brain: Thằng Duy?
+Me: Sáu tháng rồi chưa nói chuyện.
+Anxiety: Giờ nhắn nó tưởng mày mời cưới.
+Heart: Hay nhắn người yêu cũ?
+@zoom snap
+@face angry
+@sfx scratch
+Brain: Đưa điện thoại đây.
+@typing Me 1
+Me: Tao gõ mỗi chữ “ê” thôi.
+@delete
+Brain: Tốt.
+@join FutureMe
+FutureMe: ê
+Me: ủa
+Me: Ai cho chú vào đây?
+@zoom hold
+@face deadpan
+@sfx thud
+FutureMe: Mày. 30 năm nữa.
+Me: Sau này mình có nhà chưa chú?
+@typing FutureMe 1.5
+@zoom snap
+@face deadpan
+@sfx scratch
+FutureMe: Quay lại chuyện cô đơn đi.
+@pause 1
+FutureMe: Mày định gọi Duy để nói gì?
+Me: Khoe có việc. Rồi chắc kể vụ phỏng vấn lần trước.
+Me: Cái lần tao ngồi đơ 20 giây ấy.
+FutureMe: Nó sẽ nói gì?
+Me: Nó sẽ cười.
+Me: Xong nó giả làm sếp, bắt tao phỏng vấn lại tới khi trơn tru.
+@face warm
+@sfx love
+Heart: Thằng này được đấy.
+FutureMe: Ừ. Để xem hôm ấy mày nói gì với mày.
+@search Ghi chú riêng • 3 tuần trước
+@face angry
+@sfx tick
+Me: Có mỗi câu đấy cũng không trả lời được.
+@face sad
+@sfx hush
+Me: Mày đúng là vô dụng.
+@face sad
+@sfx quiet
+Me: Đi phỏng vấn tiếp làm gì cho nhục.
+@pause 1.5
+@chat Trong đầu tôi
+FutureMe: Nếu Duy nói y chang thế…
+@zoom hold
+@face worried
+@sfx quiet
+FutureMe: tối nay mày có muốn gọi nó không?
+@face sad
+@sfx quiet
+Me: Không.
+@pause 1.6
+@zoom slow
+@face shocked
+@sfx hush
+Me: À.
+Me: Thảo nào tao cứ phải bật YouTube lúc ngủ.
+Brain: Tối qua nghe hết 4 tiếng sửa hộp số.
+@zoom snap
+@face deadpan
+@sfx spring
+Me: Tao còn chả có xe.
+@pause 0.8
+Me: Nhưng hôm đó tao trả lời tệ thật mà.
+FutureMe: Ừ. Thử nói đúng chỗ mày làm chưa tốt xem.
+Me: Tao không giải thích được tại sao nghỉ việc cũ.
+FutureMe: Rồi nếu là Duy, mày làm gì tiếp?
+Me: Kéo ghế ra. Hỏi lại nó câu đấy.
+FutureMe: Còn cái ghế nào ở nhà không?
+@pause 1
+Me: Có.
+Me: Nhưng kể cả khi tao đối xử tốt với mình…
+@face sad
+@sfx hush
+Me: Tao vẫn muốn có ai đấy ăn mừng cùng.
+FutureMe: Ừ. Chú cũng thế.
+Heart: Chú đi ăn mừng với ai?
+@zoom snap
+@face smile
+@sfx thud
+FutureMe: Duy.
+@pause 1
+Anxiety: Thế ai nhắn trước?
+@leave FutureMe
+Me: Chú ơi?
+Brain: Ổng để mày tự lo phần này rồi.
+@time 02:27
+@chat Duy
+@typing Me 1
+@face worried
+@sfx send
+Me: Ê, lâu rồi không gặp. Tao vừa đậu phỏng vấn.
+Me: Chủ nhật đi ăn sáng không? Tao mời.
+@pause 1.4
+@chat Trong đầu tôi
+@face worried
+@sfx nervous
+Anxiety: Nếu nó không trả lời thì sao?
+Me: Thì mai tao vẫn đi ăn sáng.
+@zoom slow
+@face warm
+@sfx sparkle
+Me: Với một thằng vừa kiếm được việc.
+@react Heart
+@pause 2
+@time 07:12
+@sfx sparkle
+@chat Duy
+Duy: ê
+@zoom snap
+@face laugh
+@sfx spring
+Duy: tao tưởng mày mời cưới
+@pause 1
+Duy: chúc mừng nha. quán cũ nhé?
+Me: ừ
+Duy: mà này
+@typing Duy 1
+@face worried
+@sfx reply
+Duy: thứ hai tao đi phỏng vấn. mày rảnh tập với tao tí không?
+@pause 1
+@zoom slow
+@face warm
+@sfx chair
+Me: Kéo ghế ra.
+@react Duy
+@pause 3

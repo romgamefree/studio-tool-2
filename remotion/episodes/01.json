@@ -1,0 +1,19 @@
+{
+  "title":"Một tỷ đồng cho một năm ở ghép?",
+  "hook":[["1.000.000.000 đồng","Một tỷ đồng. Tiền sạch. Không cần bán khóa học. Cũng chẳng cần rủ thêm ba ông bạn tham gia."],["Đổi lấy 365 ngày","Chỉ có một điều kiện. Anh em phải sống cùng một người lạ suốt một năm. Ăn cùng, đi cùng, tối nào cũng nghe người ấy nói chuyện."]],
+  "setup":[["Hồ sơ giấu tên","Tôi sẽ cho anh em đọc năm đoạn tin nhắn của người này. Cứ nhớ xem đến đoạn nào thì anh em bắt đầu thấy một tỷ hơi ít."]],
+  "rounds":[
+    {"beats":[["Trượt phỏng vấn","Hai tuần chuẩn bị. Đến cả bắt tay mạnh bao nhiêu anh em cũng tra Google. Vậy mà thư trả lời vẫn mở đầu bằng hai chữ rất tiếc."],["“Có thế cũng trượt?”","Anh em vừa kể xong, ông bạn bảo, tao biết ngay mà. Có mỗi việc ấy cũng trượt. Mày đúng là vô dụng."]],"ask":["Lần sau bạn còn kể cho ông ấy nghe?","Vẫn kể","Thôi, xin kiếu"]},
+    {"beats":[["23 giờ 48 phút","Vừa kéo chăn lên đến cằm, điện thoại sáng. Ông ấy nhắn, ê, ngủ chưa? Còn nhớ lần mày cho bạn vay tiền năm năm trước không?"],["“Thứ Hai tao trả.”","Đến giờ vẫn chưa biết thứ Hai của năm nào. Bài học thì anh em thuộc rồi. Riêng ông này tối nào cũng muốn ôn."]],"ask":["Tối nay bạn muốn làm gì?","Ôn tiếp","Tắt thông báo"]},
+    {"beats":[["Buổi học đầu tiên","Anh em định đăng ký học tiếng Anh. Ông ấy bảo, giờ này mới học thì muộn rồi. Mà tính mày, ba hôm là bỏ."],["“Tao hiểu mày quá mà.”","Cũng có lý. Lần trước anh em bỏ thật. Nhưng lần này anh em đang cần một người nhắc đi học, hay một người nhắc mình từng bỏ học?"]],"ask":["Bạn muốn nghe câu nào hơn?","Nhớ lần trước chứ?","Mai học lúc mấy giờ?"]},
+    {"beats":[["100 triệu đầu tiên","Sau một năm đi làm, tài khoản lần đầu chạm chín chữ số. Anh em chụp màn hình gửi ngay cho ông bạn."],["“Thằng Hùng mua ô tô rồi.”","Ông ấy trả lời đúng một câu. Sáu giây trước anh em còn thấy mình khá giỏi. Giờ tự nhiên mở máy tính xem giá xe trả góp."]],"ask":["Lần sau có tin vui, bạn sẽ…","Báo ông ấy trước","Gọi người khác"]},
+    {"beats":[["Chủ nhật, 8 giờ 30","Cà phê vừa pha. Tuần này anh em đã làm đủ sáu ngày. Sáng nay chỉ muốn ngồi ngoài ban công ngắm phố."],["“Lại ngồi không à?”","Ông bạn kéo ghế ra ngồi cạnh. Người ta kiếm tiền ngoài kia kìa. Mày định phí cả ngày hôm nay à?"]],"ask":["Bạn muốn uống cà phê với ai?","Với ông ấy","Một mình"]}
+  ],
+  "decision":["Một tỷ cho 365 ngày cùng người này?","Nhận tiền","Từ chối"],
+  "twist":[["Thử đổi một chữ","Có mỗi việc ấy mà mày cũng trượt. Giờ anh em thay chữ mày bằng chữ mình. Đọc lại xem."],["“Có thế mà mình cũng trượt.”","Nghe quen hơn chưa? Có thể người bạn cùng phòng ấy là giọng nói trong đầu anh em. Mà ở với nhau bao năm rồi, tiền thì chưa thấy đâu."]],
+  "explain":[["Khi căn phòng im tiếng","Có hôm tôi mở video chỉ để trong phòng có tiếng người. Nếu anh em cũng đang làm thế, cứ để tôi ngồi đây thêm một lát."],["Một người bạn thế nào?","Có những tối mình nhớ bạn thật. Cứ gọi cho nó. Còn những tối chẳng ai rảnh, thử để ý xem người ở nhà cùng mình đang nói gì."],["Thành thật mà vẫn tử tế","Một người bạn tốt có thể nói thẳng rằng mình đã chuẩn bị sai. Rồi nó kéo ghế lại gần, hỏi mình vướng ở câu nào."]],
+  "replay":[["Đổi vai một chút","Vẫn cuộc phỏng vấn hôm ấy. Nhưng lần này đứa trượt là bạn thân của anh em. Nó vừa gọi, giọng nghèn nghẹn."]],
+  "again":["Bạn sẽ nói gì với nó?","Có thế cũng trượt?","Mai mình tập lại nhé?"],
+  "close":[["Đến lượt bạn gọi cho mình","Nếu câu thứ hai đến với anh em dễ thế, thử dành câu ấy cho mình một lần. Tối nay ghi lại câu hỏi khó nhất. Mai nhờ bạn tập cùng."],["0 đồng","Giờ bỏ một tỷ kia đi. Cũng bỏ luôn điều kiện phải ở cùng nhau một năm. Tôi chỉ còn một câu hỏi."]],
+  "end":"Nếu được chọn, bạn có muốn làm bạn với chính mình?"
+}

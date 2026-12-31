@@ -25,6 +25,7 @@ app.use((req, res, next) => {
 const api = express.Router(); app.use('/api', api);
 const json = express.json({ limit: '4mb' });
 
+api.use('/emoji', express.static(path.join(ROOT,'node_modules/@twemoji/svg'),{index:false,fallthrough:false}));
 api.get('/meta', async (_q, res) => {
   const [sources, d] = await Promise.all([listSources(), defaultMedia()]);
   res.json({ sources: sources.map(({ voices, ...s }) => s), voices: sources.flatMap(s => s.voices), mac: process.platform === 'darwin', transition: { inSec: d.transition.inSec, outSec: d.transition.outSec } });
@@ -36,7 +37,7 @@ api.put('/projects/:id', json, async (q, res) => res.json({ rev: await saveProje
 api.delete('/projects/:id', async (q, res) => { if (activeJob()?.projectId === q.params.id) throw httpError(409, 'Dự án đang được xuất, chưa xóa được.'); await trashProject(q.params.id); res.json({ ok: true }); });
 api.post('/projects/:id/duplicate', async (q, res) => res.json(await duplicateProject(q.params.id)));
 
-const LIMITS = { image: 30e6, logo: 30e6, music: 200e6, background: 2e9, transition: 2e9 };
+const LIMITS = { clue: 500e6, fact: 500e6, image: 30e6, logo: 30e6, music: 200e6, background: 2e9, transition: 2e9 };
 api.post('/projects/:id/assets', async (q, res) => {
   const { kind, name, cutout } = q.query, max = Object.hasOwn(LIMITS, kind ?? '') && LIMITS[kind]; if (!max) throw httpError(400, 'Loại file không hỗ trợ.');
   await readProject(q.params.id);
@@ -56,7 +57,7 @@ api.delete('/sources/:source', async (q, res) => { if (!source(q).disconnect) th
 api.post('/sources/:source/deploy', async (q, res) => { if (!source(q).deploy) throw httpError(404, 'Nguồn giọng này không cần cài.'); await source(q).deploy(); res.json(await source(q).status()); });
 
 api.post('/tts', json, async (q, res) => {
-  const v = q.body?.voice ?? {}, voice = { id: String(v.id ?? ''), lang: String(v.lang ?? 'vi-VN'), rate: Math.min(1.6, Math.max(.6, +v.rate || 1)) }, lines = Object.entries(q.body?.lines ?? {}).filter(([, t]) => typeof t === 'string' && t.trim()).slice(0, 9);
+  const v = q.body?.voice ?? {}, voice = { id: String(v.id ?? ''), lang: String(v.lang ?? 'vi-VN'), rate: Math.min(1.6, Math.max(.6, +v.rate || 1)) }, lines = Object.entries(q.body?.lines ?? {}).filter(([, t]) => typeof t === 'string' && t.trim()).slice(0, 10);
   const found = await resolveVoice(voice), spoken = {};
   // one line after another: a preview then keeps a single Modal container busy instead of starting three
   for (const [k, t] of lines) { const s = await speak({ ...voice, id: found.id }, t.slice(0, 600)); spoken[k] = { url: `/files/tts/${s.hash}.wav`, duration: s.duration }; }

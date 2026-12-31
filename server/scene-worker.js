@@ -2,7 +2,8 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
+import { loadArtwork } from './artwork.js';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { buildScene, FPS, H, W } from '../shared/scenes.js';
 import { mix, RATE, readWav } from './media.js';
 
@@ -11,13 +12,29 @@ const asset = f => fileURLToPath(new URL('../assets/' + f, import.meta.url));
 async function render(job) {
   GlobalFonts.registerFromPath(asset('fonts/BeVietnamPro-Black.ttf'), 'BV');
   const scene = buildScene(job.input, job.dur, job.transition), N = Math.round(scene.end * FPS), w = Math.round(job.height * W / H), h = job.height;
-  const images = Object.fromEntries(await Promise.all(Object.entries(job.images).map(async ([k, f]) => [k, await loadImage(f)])));
+  const images = Object.fromEntries(await Promise.all(Object.entries(job.images).map(async ([k, f]) => [k, await loadArtwork(f)])));
 
   const clips = await Promise.all(scene.cues.map(async c => { const [kind, name] = c.src.split(':'); return { at: c.at, pcm: await readWav(kind === 'sfx' ? asset(`sfx/${name}.wav`) : job.voices[name]) }; }));
   await fs.writeFile(job.out + '.pcm.tmp', mix(clips, N * RATE / FPS));
 
   const size = `scale=${w}:${h}`, inputs = ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-r', FPS, '-i', '-', '-stream_loop', -1, '-i', job.background + '/bg.mp4'];
-  let graph = `[1:v]${size}${scene.hue ? `,hue=h=${scene.hue}` : ''},setsar=1[b];[0:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[g];[b][g]overlay=shortest=1[v0];`, n = 2;
+  let graph = `[1:v]${size}${scene.hue ? `,hue=h=${scene.hue}` : ''},setsar=1[b];[0:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[g];`, n = 2;
+  let base='b';
+  if(job.clueVideo){
+    inputs.push('-stream_loop',-1,'-i',job.clueVideo);
+    const stop=job.input.images.answer?scene.marks.reveal:scene.marks.fact??scene.end;
+    graph += `[${n++}:v]scale=${w*.6}:${h*.6},setsar=1,fps=${FPS},setpts=PTS-STARTPTS[clue];`;
+    graph += `[b][clue]overlay=x=${w*.2}:y=${h*210/H}:shortest=1:enable='lt(n,${Math.ceil(stop*FPS)})'[quiz];`;
+    base='quiz';
+  }
+  if(job.factVideo){
+    const start=Math.round(scene.marks.fact*FPS);
+    inputs.push('-stream_loop',-1,'-i',job.factVideo);
+    const clipHeight=Math.round(h*780/1080);
+    graph += `[${n++}:v]scale=${w}:${clipHeight},setsar=1,fps=${FPS},setpts=PTS-STARTPTS+${start}/${FPS}/TB[clip];`;
+    graph += `[${base}][clip]overlay=shortest=1:enable='gte(n,${start})'[media];`;
+  }
+  graph += `[${job.factVideo?'media':base}][g]overlay=shortest=1[v0];`;
   if (job.input.first) graph += '[v0]null[v1];';
   else { inputs.push('-i', job.transition.dir + '/out.mov'); graph += `[${n++}:v]${size}[to];[v0][to]overlay=eof_action=pass[v1];`; }
   if (job.input.last) graph += `[v1]fade=t=out:st=${scene.end - .4}:d=0.4[vo]`;

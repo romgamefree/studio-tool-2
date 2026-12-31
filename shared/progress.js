@@ -5,9 +5,9 @@ export const markers = { none:'Không dùng', bolt:'Tia chớp', star:'Ngôi sao
 
 export function progressDefaults(type) {
   return {
-    style:(type==='guess'||type==='word')?'stripes':type==='popular'?'neon':'solid',
+    style:(type==='guess'||type==='word'||type==='video')?'stripes':type==='popular'?'neon':'solid',
     color:type==='popular'?'#50ffcd':'#18cf59', warning:'#ff495e',
-    seconds:type!=='guess'&&type!=='word', marker:type==='classic'?'bolt':'none', size:58, image:null,
+    seconds:type!=='guess'&&type!=='word'&&type!=='video', marker:type==='classic'?'bolt':'none', size:58, image:null,
   };
 }
 

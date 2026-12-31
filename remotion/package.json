@@ -1,0 +1,14 @@
+{
+  "name": "think-twice",
+  "private": true,
+  "scripts": {
+    "start": "node app.mjs",
+    "check": "node app.mjs check",
+    "prompt": "node app.mjs prompt",
+    "build": "node app.mjs build"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

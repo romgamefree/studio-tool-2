@@ -1,0 +1,1 @@
+{"name":"inner-chat","private":true,"scripts":{"build":"node studio.mjs build","check":"node studio.mjs check","render":"node studio.mjs render","prompt":"node studio.mjs prompt","import":"node studio.mjs import"},"dependencies":{"@napi-rs/canvas":"1.2.1","react":"18.3.1","react-dom":"18.3.1"}}

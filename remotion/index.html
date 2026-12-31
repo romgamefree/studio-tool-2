@@ -1,0 +1,101 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Think Twice • Phòng dựng</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edece6;color:#182238;font:16px Arial}main{width:min(1060px,94vw);margin:3vh auto}section{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}b{letter-spacing:2px;margin-right:auto}canvas{width:100%;display:block;border-radius:14px}button,select{font:inherit;background:white;border:1px solid #d4d4ca;border-radius:9px;padding:11px;max-width:100%}button{cursor:pointer}button.primary{background:#192644;color:white}button:disabled{opacity:.5}input{flex:1;accent-color:#2557ad;min-width:90px}small{line-height:1.6}a{color:#174498}
+</style><main></main>
+<script>/*lib*/</script><script>
+const episodes=/*episodes*/
+const h=React.createElement,clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+function draw(canvas,d,time){
+ const c=canvas.getContext('2d'),f=d.frames.findLast(x=>x.start<=time),i=d.frames.indexOf(f),s=time-f.start
+ const ink='#101928',gold='#ffe275',white='#fcfaf0',muted='#b2c1d2'
+ function box(x,y,w,h,r,color){c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+ function label(t,x,y,size,color,align='left',weight=700){
+ c.font=weight+' '+size+'px Arial';c.textAlign=align;c.fillStyle=color;c.fillText(t,x,y)}
+ function block(t,y,size,width,height,color,weight=700,x=640){
+ let rows
+ for(;;size--){
+ c.font=weight+' '+size+'px Arial';rows=['']
+ for(const word of t.split(' ')){
+ const next=(rows.at(-1)+' '+word).trim()
+ if(rows.at(-1)&&c.measureText(next).width>width)rows.push(word)
+ else rows[rows.length-1]=next
+ }
+ if(rows.length*size*1.34<=height&&rows.every(v=>c.measureText(v).width<=width))break
+ }
+ rows.forEach((v,j)=>label(v,x,y+(j-(rows.length-1)/2)*size*1.34+size*.33,size,color,'center',weight))
+ }
+ box(0,0,1280,720,0,ink)
+ for(let j=0;j<2;j++)box(64+j*19,49,13,29,6,gold)
+ label('THINK TWICE',114,73,24,white)
+ label(f.label.toUpperCase(),1215,72,22,muted,'right')
+ box(64,109,1152,2,1,'#344157')
+ c.save();c.translate(0,16*Math.max(0,1-s*3)**2)
+ if(f.options.length){
+ block(f.title,241,60,1090,205,white)
+ f.options.forEach((a,j)=>{
+ const x=65+j*588
+ box(x,374,562,126,20,j?'#93ddd0':gold)
+ box(x+19,409,56,56,14,ink);label('AB'[j],x+47,447,28,white,'center')
+ block(a,437,34,447,107,ink,700,x+310)
+ })
+ const left=Math.min(f.pause,Math.max(0,f.seconds-s))
+ box(388,578,504,10,5,'#354151');box(388,578,504*left/f.pause,10,5,gold)
+ label(Math.ceil(left)+'s',930,591,26,gold)
+ }else if(f.v){
+ block(f.title,248,69,1120,205,gold)
+ block(f.v,465,40,1060,260,white,400)
+ }else block(f.title,357,77,1070,420,gold)
+ c.restore()
+ label(String(i+1).padStart(2,'0')+'  /  '+d.frames.length,65,665,21,muted)
+ box(204,654,1010,6,3,'#354151');box(204,654,1010*time/d.total,6,3,gold)
+}
+function App(){
+ const ref=React.useRef(),[idx,set]=React.useState(0),[t,seek]=React.useState(0),[play,toggle]=React.useState(false),[busy,lock]=React.useState(false),[links,save]=React.useState([]),[msg,status]=React.useState('')
+ const d=episodes[idx]
+ React.useLayoutEffect(()=>{if(!busy)draw(ref.current,d,t)},[t,idx,busy])
+ React.useEffect(()=>{
+ if(!play||busy)return
+ let id,start=performance.now()-t*1000
+ function tick(now){const next=Math.min(d.total,Math.max(0,now-start)/1000);seek(next);if(next>=d.total)toggle(false);else id=requestAnimationFrame(tick)}
+ id=requestAnimationFrame(tick);return()=>cancelAnimationFrame(id)
+ },[play,idx,busy])
+ async function record(list){
+ toggle(false);lock(true)
+ try{
+ for(const item of list){
+ const canvas=ref.current,stream=canvas.captureStream(24),chunks=[]
+ try{
+ const rec=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:3200000})
+ rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+ await new Promise((resolve,reject)=>{
+ let id
+ rec.onstop=resolve;rec.onerror=e=>{cancelAnimationFrame(id);reject(e.error)}
+ draw(canvas,item,0);rec.start(1000)
+ const start=performance.now()
+ function tick(now){
+ const elapsed=Math.min(item.total,Math.max(0,now-start)/1000)
+ draw(canvas,item,elapsed);status('Đang xuất '+item.id+' · '+clock(elapsed)+' / '+clock(item.total))
+ if(elapsed>=item.total)rec.stop();else id=requestAnimationFrame(tick)
+ }
+ id=requestAnimationFrame(tick)
+ })
+ const url=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}))
+ save(old=>[...old,{url,name:item.id+'.webm'}])
+ }finally{stream.getTracks().forEach(track=>track.stop())}
+ }
+ status('Đã xuất xong. Bấm tên tệp để lưu trước khi đóng trang.')
+ }catch(err){status('Xuất thất bại. Hãy dùng Chrome. '+err.message)}finally{lock(false)}
+ }
+ const button=(text,fn,cls='')=>h('button',{disabled:busy,onClick:fn,className:cls},text)
+ return h(React.Fragment,null,
+ h('section',null,h('b',null,'THINK TWICE / STUDIO'),h('select',{disabled:busy,value:idx,onChange:e=>{set(+e.target.value);seek(0);toggle(false)}},episodes.map((v,i)=>h('option',{key:i,value:i},v.id+' · '+v.title)))),
+ h('canvas',{ref,width:1280,height:720}),
+ h('section',null,button(play?'Tạm dừng':'Phát',()=>{if(t>=d.total)seek(0);toggle(!play)},'primary'),
+ h('input',{type:'range',min:0,max:d.total,step:0.1,value:t,disabled:busy,onChange:e=>{toggle(false);seek(+e.target.value)}}),clock(t)+' / '+clock(d.total),
+ button('Xuất tập',()=>record([d])),button('Xuất tất cả',()=>record(episodes))),
+ h('small',null,'WebM 720p · Không âm thanh · Khi xuất, giữ tab Chrome ở phía trước. Thời gian xuất bằng thời lượng video.'),
+ h('p',null,msg),h('section',null,links.map(l=>h('a',{key:l.url,href:l.url,download:l.name},l.name))))
+}
+ReactDOM.createRoot(document.querySelector('main')).render(h(App))
+</script></html>

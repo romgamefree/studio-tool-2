@@ -2,7 +2,7 @@
 
 Trang web chạy trên máy của bạn để làm video đố vui: nhập câu hỏi, gắn ảnh, chọn giọng đọc, xem trước, rồi xuất ra file MP4 kèm thumbnail.
 
-Mỗi video gồm: intro → các câu hỏi (đọc câu hỏi, đếm giờ, hiện đáp án) → màn chấm điểm → outro. Giữa các cảnh có hiệu ứng chuyển cảnh.
+Mỗi video gồm: intro → các câu hỏi (đọc câu hỏi, đếm giờ, hiện đáp án, kiến thức tùy chọn) → màn chấm điểm → outro. Giữa các cảnh có hiệu ứng chuyển cảnh.
 
 ## Chạy
 
@@ -19,9 +19,18 @@ Nếu cổng 5178 đang bận: `PORT=5179 npm start`.
 
 ## Chọn mẫu video
 
-Ở trang chủ, chọn **Trắc nghiệm**, **Popular Answers**, **Đừng nói trùng tôi**, **Đoán ô chữ** hoặc **Đoán qua hình ảnh** trước khi bấm **Tạo video**. Dự án cũ vẫn dùng mẫu trắc nghiệm.
+Ở trang chủ, chọn **Trắc nghiệm**, **Popular Answers**, **Đừng nói trùng tôi**, **Đoán ô chữ**, **Nhìn video đoán đáp án** hoặc **Đoán qua hình ảnh** trước khi bấm **Tạo video**. Dự án cũ vẫn dùng mẫu trắc nghiệm.
 
 Trong mọi mẫu, mở **Nhập từ CSV hoặc Excel → Tạo prompt ChatGPT**. Điền chủ đề, số câu, đối tượng và ngôn ngữ, bấm **Copy prompt** rồi dán vào ChatGPT. Dán cả khối mã CSV gồm dòng tên cột. Sau khi bấm **Copy prompt**, giữ hộp thoại mở để Studio kiểm tra theo cấu hình vừa chép (số câu, tên và thứ tự cột, số hình, chữ gợi ý…). Chọn **Nhập CSV thông thường** nếu muốn dùng bảng tính có cấu trúc khác. Kiểm tra lỗi trước khi thay câu mẫu hoặc thêm vào cuối. Ngôn ngữ prompt chỉ áp dụng cho nội dung: chọn giọng tương ứng và chỉnh tiêu đề, intro, chấm điểm, outro trong dự án.
+
+### Kiến thức sau đáp án
+
+Trong từng câu ở cả 5 mẫu, chọn **Kiến thức sau đáp án** → **Video** hoặc **Trình chiếu** rồi nhập thông tin đáng nhớ (tối đa 160 ký tự). Mặc định **Tắt**. Bấm **Kiến thức** dưới khung xem trước để nhảy tới phần này.
+
+- **Video**: tải clip tối đa 500 MB. Studio lấy tối đa 7 giây đầu, giữ tỷ lệ, bỏ âm gốc và lặp nếu clip ngắn.
+- **Trình chiếu**: chọn 3–5 ảnh cùng lúc theo thứ tự tên tệp hoặc thay từng ảnh. Ảnh chuyển mờ dần, thông tin luôn nằm bên dưới.
+- Thời lượng 4–7 giây cho cả phần, mặc định 6 giây. Nếu bật đọc thông tin, Studio tự kéo dài khi cần để giọng đọc không bị cắt. Phần này bắt đầu sau khi công bố xong đáp án.
+- Trong **Tạo prompt ChatGPT**, chọn **Thêm kiến thức sau đáp án** và chọn 3–5 ảnh. Cả 5 mẫu sẽ thêm `kien_thuc`, `tim_video` và `tim_anh_1` đến `tim_anh_3`, `tim_anh_4` hoặc `tim_anh_5` theo số ảnh. Studio vẫn nhận CSV cũ chỉ có `kien_thuc`. Các từ khóa tìm tư liệu bằng tiếng Anh có thể sửa trước khi bấm **Tìm video** hoặc **Tìm ảnh** để mở Google trong tab mới. Đây là gợi ý tìm kiếm, không tự tải tư liệu và không đưa từ khóa vào video. Kiểm tra lại thông tin trước khi đăng. Câu có nội dung ở cột này tự bật trình chiếu; cần gắn ảnh, chuyển sang video hoặc chọn Tắt trước khi xuất.
 
 ### Đừng nói trùng tôi
 
@@ -52,7 +61,21 @@ Cá ngựa;2;1 3;Con cá;Con ngựa;;;;
 Dưa hấu;4;0;Quả dưa hấu;;;;;
 ```
 
+### Nhìn video đoán đáp án
+
+Chọn clip riêng cho từng câu hoặc **Gắn video và ảnh hàng loạt**: 1.mp4, 2.mov… và 1-dap-an.jpg để đổi sang ảnh khi công bố. Nếu không có ảnh, clip tiếp tục chạy dưới đáp án. Studio lấy tối đa 30 giây đầu, giữ tỷ lệ, tắt âm gốc, tự lặp clip ngắn. Chỉnh thời gian suy nghĩ và giữ đáp án trong **Cài đặt chung**. Ảnh đầu clip được dùng cho thumbnail.
+
+```csv
+dap_an;do_kho;video_goi_y;loi_doc_cau_hoi;loi_doc_dap_an
+Voi;1;elephant walking across savanna;Bạn nhận ra con vật nào?;Đó là con voi!
+```
+
+**video_goi_y** là từ khóa tìm video trước đáp án. **tim_video** là từ khóa tìm video kiến thức sau đáp án, không dùng chung hai clip.
+
 ### Đoán qua hình ảnh
+
+Trong prompt của **Đoán qua hình ảnh** và **Đoán ô chữ**, chọn **Trộn 1–4 hình** để lặp chu kỳ 2 → 3 → 4 → 1, không tính ảnh kiến thức. Khi dán vào hộp thoại vừa chép prompt, Studio kiểm tra số ảnh từng câu. Nhập CSV thông thường vẫn cho phép tự chọn số hình từng dòng.
+
 
 Mỗi câu chọn **1–4 hình**. Với câu ghép hình, đặt tiêu đề như “Đuổi hình bắt chữ”. Các hình mặc định nằm sát nhau, không có dấu cộng. Trong **Cài đặt chung**, có thể chọn → hoặc & và hiệu ứng xuất hiện. Dự án mới không hiện ô chữ. Dự án cũ giữ thiết lập ô chữ đã lưu. Khi giảm số hình, ảnh ở vị trí ẩn vẫn được lưu để có thể bật lại.
 
@@ -216,3 +239,9 @@ npm test        # 29 bài kiểm thử, gồm một lần xuất video thật
 Muốn thêm một nguồn giọng nữa: viết một module theo mẫu `server/tts-google.js`, thêm vào `SOURCES` trong `server/tts.js`, rồi thêm một thẻ trong `web/Voices.jsx`.
 
 Phông chữ Be Vietnam Pro dùng theo giấy phép SIL Open Font License (`assets/fonts/OFL.txt`).
+
+### Nhìn emoji đoán đáp án
+
+Chọn 1–4 emoji mỗi câu hoặc trộn 2 → 3 → 4 → 1 trong prompt. Dán mỗi biểu tượng vào một ô (trên Mac: Control + Command + Space). Ví dụ: 🐟 🐴 → Cá ngựa. Có thể thay từng emoji bằng icon tải lên, kể cả theo tên 1-1.png, 1-2.png… Xóa ảnh để dùng lại emoji. Các cột emoji_1 đến emoji_4 nhận emoji Unicode, không nhận tên ảnh hay URL.
+
+Ghi công khi dùng bộ emoji tích hợp: [Twemoji](https://github.com/jdecked/twemoji), đồ họa của Twitter và các cộng tác viên, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Có thể đặt dòng ghi công trong mô tả video.

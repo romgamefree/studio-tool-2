@@ -1,8 +1,8 @@
 import { layouts, gridDefaults, gridIcons, gridLimits } from './thumbnail.js';
 import { progressDefaults, progressStyles, markers } from './progress.js';
 import { parseAvoid, avoidSamples } from './templates/avoid.js';
-import { parseGuess, guessDefaults, guessFields, clueSlots, validPositions } from './templates/guess.js';
-import { samples, sampleScores, parsePopular, scoreError, promptErrors } from './templates/registry.js';
+import { emojiRef, emojiSamples, parseGuess, guessDefaults, guessFields, clueSlots, validPositions } from './templates/guess.js';
+import { samples, sampleScores, parsePopular, scoreError, promptErrors, factColumns } from './templates/registry.js';
 // Project model shared by the browser, the server and the tests. No DOM or Node APIs here.
 
 /** Hue offsets applied to the background video; question i uses PALETTE[i % length]. */
@@ -16,7 +16,8 @@ export const THUMB_TEMPLATES = ['Thử thách', 'Câu hỏi mẫu', 'Dấu hỏi
 let seq = 0;
 export const uid = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
 
-export const newQuestion = (q = {}) => ({ id: uid(), text: '', options: ['', '', ''], answer: 0, image: null, answerImage: null, ask: '', say: '', ...q });
+export const factDefaults = () => ({mode:'off',text:'',seconds:6,read:false,count:3,videoQuery:'',imageQueries:Array(5).fill(''),slides:Array(5).fill(null),video:null});
+export const newQuestion = (q = {}) => ({ id: uid(), fact:factDefaults(), text: '', options: ['', '', ''], answer: 0, image: null, answerImage: null, ask: '', say: '', ...q });
 
 const SAMPLES = [
   ['Thủ đô của Việt Nam là thành phố nào?', ['Huế', 'Hà Nội', 'Đà Nẵng'], 1, ''],
@@ -66,12 +67,26 @@ export function defaultProject(name, template) {
     Object.assign(p.thumb,{template:2,line1:'ĐỪNG NÓI',line2:'TRÙNG TÔI'});
     return p;
   }
-  if (template === 'guess' || template === 'word') {
+  if (template === 'guess' || template === 'word' || template==='video' || template==='emoji') {
     p.template=template;
     p.guess={...guessDefaults};
     p.questions=[1,2,3,4].map(level=>newQuestion({...guessFields(),level,options:[]}));
     p.timing.think=6;
     p.intro.line1='NHÌN HÌNH'; p.intro.line2='ĐOÁN TÊN';
+    if(template==='emoji'){
+      p.guess.title='Nhìn emoji đoán đáp án';
+      emojiSamples.forEach(([text,...icons],i)=>Object.assign(p.questions[i],{text,count:icons.length,keywords:[...icons,...Array(4-icons.length).fill('')]}));
+      Object.assign(p.intro,{line1:'NHÌN EMOJI',line2:'ĐOÁN ĐÁP ÁN',say1:'Ghép các biểu tượng và đoán đáp án trước khi hết giờ nhé!'});
+      Object.assign(p.thumb,{line1:'NHÌN EMOJI',line2:'ĐOÁN ĐÁP ÁN',template:3});
+      return p;
+    }
+    if(template==='video'){
+      p.guess.title='Nhìn video đoán đáp án';
+      p.questions.forEach(q=>{q.clip=null;});
+      Object.assign(p.intro,{line1:'NHÌN VIDEO',line2:'ĐOÁN ĐÁP ÁN',say1:'Quan sát từng đoạn video và đoán đáp án trước khi hết giờ nhé!'});
+      Object.assign(p.thumb,{line1:'NHÌN VIDEO',line2:'ĐOÁN ĐÁP ÁN',template:2});
+      return p;
+    }
     if(template==='word'){
       Object.assign(p.guess,{title:'Đoán ô chữ',tiles:'on'});
       p.questions.forEach(q=>{q.positions=[];});
@@ -120,21 +135,30 @@ export function normalizeProject(raw) {
   const bg = obj(me.background), tr = obj(me.transition), mu = obj(me.music);
   const questions = (Array.isArray(r.questions) ? r.questions : []).slice(0, MAX_QUESTIONS).map(q0 => {
     const q = obj(q0), options = (Array.isArray(q.options) ? q.options : []).slice(0, popular ? 8 : MAX_OPTIONS).map(s => str(s, 80));
-    if (d.avoid) return newQuestion({
+    const f=obj(q.fact), video=obj(f.video);
+    const fact={
+      mode:['video','slides'].includes(f.mode)?f.mode:'off', text:str(f.text,160),
+      seconds:num(f.seconds,4,7,6),read:bool(f.read,false),count:Math.round(num(f.count,3,5,3)),
+      videoQuery:str(f.videoQuery,120),imageQueries:list(f.imageQueries,Array(5).fill(''),5,120),
+      slides:Array.from({length:5},(_,i)=>image(f.slides?.[i])),
+      video:/^fact-[a-f0-9]{12}\.mp4$/.test(video.file)?{file:video.file,name:str(video.name,160)}:null
+    };
+    if (d.avoid) return newQuestion({fact,
       id: typeof q.id==='string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(),
       text:str(q.text,200),avoid:str(q.avoid,100),options:[],ask:str(q.ask,400),say:str(q.say,400),answerImage:image(q.answerImage)
     });
-    if (d.guess) return newQuestion({
+    if (d.guess) return newQuestion({fact,
       id: typeof q.id==='string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(),
       ...(d.template==='word'?{positions:validPositions(str(q.text,100),q.positions)}:{}),
-      count:Math.round(num(q.count,1,4,1)), keywords:list(q.keywords,guessFields().keywords,4,120),
+      ...(d.template==='video'?{clip:/^clue-[a-f0-9]{12}\.mp4$/.test(q.clip?.file)?{file:q.clip.file,name:str(q.clip.name,160)}:null}:{}),
+      count:d.template==='video'?1:Math.round(num(q.count,1,4,1)), keywords:list(q.keywords,guessFields().keywords,4,120),
       image2:image(q.image2),image3:image(q.image3),image4:image(q.image4),
       text:str(q.text,100), level:Math.round(num(q.level,1,4,1)), options:[],
       image:image(q.image), answerImage:image(q.answerImage), ask:str(q.ask,400), say:str(q.say,400)
     });
     while (options.length < (popular ? 3 : MIN_OPTIONS)) options.push('');
     return {
-      ...(popular ? { scores: options.map((_,j)=>num(q.scores?.[j],0,100,0)) } : {}),
+      fact, ...(popular ? { scores: options.map((_,j)=>num(q.scores?.[j],0,100,0)) } : {}),
       id: typeof q.id === 'string' && /^[a-z0-9]{4,40}$/.test(q.id) ? q.id : uid(), text: str(q.text, 200), options, answer: Math.round(num(q.answer, 0, options.length - 1, 0)),
       image: image(q.image), answerImage: image(q.answerImage), ask: str(q.ask, 400), say: str(q.say, 400),
     };
@@ -154,7 +178,7 @@ export function normalizeProject(raw) {
       fit:avoid.fit==='contain'?'contain':'cover'}} : {}),
     ...(d.guess ? {guess:{title:str(guess.title,100,d.guess.title),showLevels:bool(guess.showLevels,true),english:bool(guess.english,false),
       separator:['→','&'].includes(guess.separator)?guess.separator:'',
-      tiles:d.template==='word'?'on':['auto','on','off'].includes(guess.tiles)?guess.tiles:d.guess.tiles,
+      tiles:d.template==='video'?'off':d.template==='word'?'on':['auto','on','off'].includes(guess.tiles)?guess.tiles:d.guess.tiles,
       hint:d.template==='word'?'none':['first','random'].includes(guess.hint)?guess.hint:'none',
       spaces:bool(guess.spaces,true),stagger:bool(guess.stagger,true),flip:bool(guess.flip,true)
     }} : {}),
@@ -211,9 +235,20 @@ export function validateProject(p) {
   if (p.outro.on && !p.channel.logo) add('warn', 'settings', 'Chưa có logo nên outro đang hiện chữ "LOGO".');
   p.questions.forEach((q, i) => {
     const at = `Câu ${i + 1}: `;
+    const f=q.fact;
+    if(f && f.mode!=='off'){
+      if(!f.text.trim()) add('error',q.id,at+'chưa nhập thông tin đáng nhớ.');
+      if(f.mode==='video' && !f.video) add('error',q.id,at+'chưa gắn video kiến thức.');
+      if(f.mode==='slides' && f.slides.slice(0,f.count).some(v=>!v)) add('error',q.id,at+'cần đủ '+f.count+' ảnh cho phần kiến thức.');
+    }
     if (p.guess) {
       if (!q.text.trim()) add('error',q.id,at+'chưa nhập đáp án.');
-      const missing=clueSlots.slice(0,q.count).flatMap((key,j)=>q[key]?[]:[j+1]);
+      if(p.template==='video'){
+        if(!q.clip) add('error',q.id,at+'chưa gắn video gợi ý.');
+        return;
+      }
+      const missing=clueSlots.slice(0,q.count).flatMap((key,j)=>q[key] || (p.template==='emoji' && emojiRef(q.keywords[j]))?[]:[j+1]);
+      if(missing.length && p.template==='emoji') return add('error',q.id,at+'cần một emoji hợp lệ hoặc icon ở ô '+missing.join(', ')+'.');
       if (missing.length) add('error',q.id,at+'chưa gắn ảnh gợi ý số '+missing.join(', ')+'.');
       return;
     }
@@ -272,9 +307,33 @@ export function questionsFromCsv(text, template = 'classic', prompt = null) {
     const errors=promptErrors(data,template,prompt);
     if(errors.length) return {questions:[],errors};
   }
-  if (template === 'avoid') return parseAvoid(data,newQuestion);
-  if (template === 'guess' || template === 'word') return parseGuess(data,newQuestion,template==='word');
-  if (template === 'popular') return parsePopular(data,newQuestion);
+  // Remove optional research columns before passing rows to the template parsers.
+  const header=data[0]?.map(k=>k.toLowerCase())??[];
+  const extra=header.flatMap((key,i)=>factColumns.includes(key)?[i]:[]);
+  const facts=[];
+  if(extra.length){
+    if(!header.includes('kien_thuc') || new Set(extra.map(i=>header[i])).size!==extra.length)
+      return {questions:[],errors:['Kiểm tra cột kien_thuc và tên cột từ khóa bị trùng.']};
+    const indexes=factColumns.map(k=>header.indexOf(k));
+    for(const [i,row] of data.entries()){
+      if(i){
+        const [text,videoQuery,...imageQueries]=indexes.map(j=>row[j]??'');
+        if(text.length>160 || [videoQuery,...imageQueries].some(v=>v.length>120))
+          return {questions:[],errors:['Dòng '+(i+1)+': Kiến thức tối đa 160 ký tự, mỗi từ khóa tối đa 120 ký tự.']};
+        const count=Math.max(3,imageQueries.findLastIndex(Boolean)+1);
+        facts.push({text,videoQuery,imageQueries,count,mode:text?'slides':'off'});
+      }
+      data[i]=row.filter((_,j)=>!extra.includes(j));
+    }
+  }
+  const make=(fields,index)=>{
+    const question=newQuestion(fields);
+    if(facts[index]) Object.assign(question.fact,facts[index]);
+    return question;
+  };
+  if (template === 'avoid') return parseAvoid(data,make);
+  if (['guess','word','video','emoji'].includes(template)) return parseGuess(data,make,template==='word',template==='video',template==='emoji');
+  if (template === 'popular') return parsePopular(data,make);
   const [head, ...rows] = data;
   if (!head) return { questions: [], errors: ['Chưa có dữ liệu.'] };
   const col = {};
@@ -291,7 +350,7 @@ export function questionsFromCsv(text, template = 'classic', prompt = null) {
     const same = all.findIndex(o => o && o.toLocaleLowerCase('vi') === key.toLocaleLowerCase('vi'));
     const byLetter = /^[a-d]$/i.test(key) ? LETTERS.indexOf(key.toUpperCase()) : /^[1-4]$/.test(key) && same < 0 ? +key - 1 : same;
     if (byLetter < 0 || !all[byLetter]) return errors.push(at + `đáp án đúng "${key}" không khớp với đáp án nào.`);
-    questions.push(newQuestion({ text: get('text'), options, answer: all.slice(0, byLetter).filter(Boolean).length, say: get('say'), ask: get('ask') }));
+    questions.push(make({ text: get('text'), options, answer: all.slice(0, byLetter).filter(Boolean).length, say: get('say'), ask: get('ask') },i));
   });
   return { questions, errors };
 }
@@ -301,9 +360,9 @@ export function matchImageName(name, template = 'classic') {
   const m = /^\s*(?:cau|câu|q)?[\s_-]*0*(\d{1,3})\s*(?:[\s_-]+(.+?))?\.[a-z0-9]+$/i.exec(name.normalize('NFC'));
   if (!m || +m[1] < 1) return null;
   const rest = m[2] ? slug(m[2]) : '';
-  if ((template==='guess'||template==='word') && /^[1-4]$/.test(m[2])) return {index:+m[1]-1,slot:clueSlots[+rest-1],count:+rest};
+  if ((template==='guess'||template==='word'||template==='emoji') && /^[1-4]$/.test(m[2])) return {index:+m[1]-1,slot:clueSlots[+rest-1],count:+rest};
   if (rest && !['a', 'da', 'dapan', 'answer', 'tl'].includes(rest)) return null;
-  return { index: +m[1] - 1, slot: rest || template==='avoid' ? 'answerImage' : 'image' };
+  return { index: +m[1] - 1, slot: rest || template==='avoid' || template==='video' ? 'answerImage' : 'image' };
 }
 
 /** Spreadsheet exports come as UTF-8, UTF-16 or, from older Excel, Windows-1258. */

@@ -135,3 +135,16 @@ test('picture and word rounds drop legacy plus signs and pack square clues close
     assert.equal(centers[1]-centers[0],(type==='word'?408:535)+48);
   }
 });
+
+test('emoji clues preserve multi-codepoint icons, reject text and support uploaded overrides',async()=>{
+  const {emojiRef,emojiCsv}=await import('../shared/templates/guess.js');
+  for(const glyph of ['❤️','🇻🇳','👩‍💻']) assert.ok(emojiRef(glyph),glyph);
+  assert.equal(emojiRef('🐟🐴'),null);
+  assert.ok(questionsFromCsv(emojiCsv.replace('🐟','fish'),'emoji').errors.length);
+  const p=normalizeProject(defaultProject('Demo','emoji'));
+  const q=p.questions[1];
+  assert.equal(sceneInput(p,q.id).images.image.file,'1f41f.svg');
+  q.image={file:'img-123456789012.png',cutout:true};
+  assert.deepEqual(sceneInput(p,q.id).images.image,q.image);
+  assert.equal(sceneInput(p,q.id).images.image2.file,'1f434.svg');
+});

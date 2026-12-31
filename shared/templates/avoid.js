@@ -18,7 +18,7 @@ export function parseAvoid([header,...rows], make) {
     const error=row.length>cols.length?'Thừa cột.':!text?'Thiếu câu hỏi.':!avoid?'Thiếu lựa chọn của người dẫn.':
       text.length>200 || avoid.length>100 || ask.length>400 || say.length>400?'Nội dung quá dài.':'';
     if(error) errors.push('Dòng '+(i+2)+': '+error);
-    else questions.push(make({text,avoid,ask,say,options:[]}));
+    else questions.push(make({text,avoid,ask,say,options:[]},i));
   });
   return {questions,errors};
 }

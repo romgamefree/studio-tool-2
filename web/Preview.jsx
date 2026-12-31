@@ -42,15 +42,30 @@ export function ScenePreview({ project, sceneId, meta, busy, onRender, onVoices 
   const voice = useVoice(project.voice, input.say, meta.version), images = useImages(project.id, input.images), tr = project.media.transition ?? meta.transition;
   const durKey = JSON.stringify(Object.fromEntries(Object.entries(voice.lines).map(([k, v]) => [k, v.duration])));
   const scene = useMemo(() => buildScene(JSON.parse(inputKey), JSON.parse(durKey), { inSec: tr.inSec, outSec: tr.outSec }), [inputKey, durKey, tr.inSec, tr.outSec]);
+  const factClip=useRef(null), clueClip=useRef(null);
   const canvas = useRef(null), now = useRef(null), shown = useRef(0), player = useRef(null), [time, setTimeState] = useState(0), [playing, setPlaying] = useState(false);
 
   // skipping no-op updates matters: one per keystroke makes React give up during fast typing
   const setTime = useCallback(t => { if (t !== shown.current) { shown.current = t; setTimeState(t); } }, []);
+  const syncClip=useCallback(t=>{
+    function sync(clip,start,end){
+      if(!clip) return;
+      clip.hidden=t<start || t>=end;
+      if(clip.hidden || !player.current) clip.pause();
+      if(clip.hidden || !Number.isFinite(clip.duration) || !clip.duration) return;
+      const target=(t-start)%clip.duration;
+      if(Math.abs(clip.currentTime-target)>(player.current ? .15 : .01)) clip.currentTime=target;
+      if(player.current && clip.paused) clip.play().catch(()=>{});
+    }
+    sync(clueClip.current,0,input.images.answer?scene.marks.reveal:scene.marks.fact??scene.end);
+    sync(factClip.current,scene.marks.fact,scene.end);
+  },[scene,!!input.images.answer]);
   const paint = useCallback(t => {
+    syncClip(t);
     const x = canvas.current?.getContext('2d'); if (!x) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, x.canvas.width, x.canvas.height); x.scale(x.canvas.width / W, x.canvas.height / H); x.save(); scene.draw(x, t, images); x.restore();
-  }, [scene, images]);
-  const stop = useCallback(() => { const p = player.current; player.current = null; if (p) { cancelAnimationFrame(p.raf); p.sources.forEach(s => { try { s.stop(); } catch { /* already ended */ } }); } setPlaying(false); }, []);
+  }, [scene, images, syncClip]);
+  const stop = useCallback(() => { factClip.current?.pause(); clueClip.current?.pause(); const p = player.current; player.current = null; if (p) { cancelAnimationFrame(p.raf); p.sources.forEach(s => { try { s.stop(); } catch { /* already ended */ } }); } setPlaying(false); }, []);
   const seek = useCallback(t => { stop(); now.current = t; setTime(t); paint(t); }, [paint, stop, setTime]);
 
   useEffect(() => { stop(); now.current = null; }, [sceneId, stop]);
@@ -81,6 +96,12 @@ export function ScenePreview({ project, sceneId, meta, busy, onRender, onVoices 
     <section className="preview" aria-label="Xem trước">
       <div className="stage">
         <Tint hue={scene.hue}>{style => <video key={backgroundUrl(project, 'bg.mp4')} src={backgroundUrl(project, 'bg.mp4')} style={style} autoPlay loop muted playsInline aria-hidden="true" />}</Tint>
+        {input.clip && <video key={input.clip} ref={clueClip} src={assetUrl(project.id,{file:input.clip})}
+          style={{top:'19.444444%',left:'20%',width:'60%',height:'60%',objectFit:'contain',background:'#091332'}}
+          preload="auto" muted loop playsInline onLoadedMetadata={()=>syncClip(shown.current)} aria-hidden="true"/>}
+        {input.fact?.video && <video key={input.fact.video} ref={factClip} src={assetUrl(project.id,{file:input.fact.video})}
+          style={{height:'72.222222%',objectFit:'contain',background:'#091332'}} preload="auto" muted loop playsInline
+          onLoadedMetadata={()=>syncClip(shown.current)} aria-hidden="true"/>}
         <canvas ref={canvas} width={1280} height={720} />
       </div>
       <div className="transport">
@@ -90,6 +111,7 @@ export function ScenePreview({ project, sceneId, meta, busy, onRender, onVoices 
       </div>
       <div className="jumps">
         {scene.marks.reveal && <><button className="ghost" onClick={() => seek(scene.marks.poster)}>Lúc hỏi</button><button className="ghost" onClick={() => seek(scene.marks.complete ?? scene.marks.reveal + 1)}>Lúc hiện đáp án</button></>}
+        {scene.marks.fact!=null && <button className="ghost" onClick={()=>seek(scene.marks.fact+.05)}>Kiến thức</button>}
         <button className="ghost" onClick={onRender} disabled={busy}>Dựng thử cảnh này</button>
         <span className="hint">Chuyển cảnh và nhạc nền chỉ có trong video dựng ra.</span>
       </div>

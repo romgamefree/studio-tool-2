@@ -1,9 +1,10 @@
 // Timeline and drawing of every scene. The browser preview and the renderer both run this
 // file, so what you see in the editor is what ends up in the MP4. Canvas 2D only.
+import { drawFact } from './fact.js';
 import { drawGallery, galleryInput, layouts } from './thumbnail.js';
 import { drawProgress } from './progress.js';
 import { avoidScene } from './templates/avoid.js';
-import { guessScene, clueSlots } from './templates/guess.js';
+import { emojiRef, guessScene, clueSlots } from './templates/guess.js';
 import { popularInput, popularScene } from './templates/popular.js';
 import { LETTERS, sceneList } from './model.js';
 
@@ -113,7 +114,22 @@ function kit(x) {
 const fill = (s, p) => flat(s).replaceAll('{n}', p.questions.length).replaceAll('{s}', p.timing.think);
 
 /** Everything that affects one scene, and nothing else: it doubles as the render cache key. */
-export function sceneInput(p, id) {
+export function sceneInput(p,id){
+  const input=baseSceneInput(p,id);
+  const f=p.questions.find(q=>q.id===id)?.fact;
+  if(!input || !f || f.mode==='off') return input;
+  const text=flat(f.text);
+  input.fact={mode:f.mode,text,seconds:f.seconds,en:p.voice.lang.startsWith('en')};
+  if(f.mode==='video') input.fact.video=f.video?.file??null;
+  else {
+    input.fact.count=f.count;
+    f.slides.slice(0,f.count).forEach((ref,i)=>{input.images['slide'+i]=ref;});
+  }
+  if(f.read) input.say.fact=text;
+  return input;
+}
+
+function baseSceneInput(p, id) {
   const list = sceneList(p), i = list.findIndex(s => s.id === id);
   if (i < 0) return null;
   const pal = p.palette, base = { kind: list[i].kind, first: i === 0, last: i === list.length - 1 };
@@ -133,7 +149,8 @@ export function sceneInput(p, id) {
     ...base, ...p.guess, ...(p.template==='word'?{positions:q.positions??[]}:{}), kind:'guess', no:no+1, level:q.level, hue:pal[no % pal.length],
     channel:p.channel.name==='TÊN KÊNH'?'':flat(p.channel.name), customBg:!!p.media.background,
     answer:flat(q.text), think:p.timing.think, hold:p.timing.hold,
-    count:q.count, images:{marker,answer:q.answerImage,...Object.fromEntries(clueSlots.slice(0,q.count).map(key=>[key,q[key]]))}, say:{ask:flat(q.ask),answer:flat(q.say)||flat(q.text)}
+    ...(p.template==='video'?{clip:q.clip?.file??null}:{}),
+    count:q.count, images:{marker,answer:q.answerImage,...Object.fromEntries(clueSlots.slice(0,p.template==='video'?0:q.count).map((key,i)=>[key,q[key]??(p.template==='emoji'?emojiRef(q.keywords[i]):null)]))}, say:{ask:flat(q.ask),answer:flat(q.say)||flat(q.text)}
   };
   if (p.board) return { ...base, hue: pal[no % pal.length], no:no+1, text:flat(q.text), think:p.timing.think, hold:p.timing.hold, ...popularInput(p,q,options), images:{marker} };
   const or = p.voice.lang.startsWith('vi') ? 'hay' : 'or', named = options.filter(Boolean);
@@ -163,9 +180,18 @@ export function buildScene(input, dur, tr) {
   const speak = (k, at) => input.say[k] && cues.push({ src: 'tts:' + k, at });
   const sfx = (name, at) => cues.push({ src: 'sfx:' + name, at });
   const s = { intro, question, rank, outro, popular: popularScene, guess: guessScene, avoid: avoidScene }[input.kind](input, { lead, tail, d, speak, sfx }, kit);
+  if(input.fact){
+    // Keep the complete reveal, moving the transition to the end of the extra material.
+    const start=Math.ceil(Math.max(s.end-tail,s.marks.reveal+input.hold)*FPS)/FPS;
+    s.marks.fact=start;
+    s.marks.factDuration=Math.max(input.fact.seconds,d('fact')+.55);
+    speak('fact',start+.15);
+    s.end=start+s.marks.factDuration+tail;
+  }
   const end = Math.round(s.end * FPS) / FPS;
   if (!input.last) sfx('whoosh', end - .8);
   const draw=(x,t,images={})=>{
+    if(input.fact && t>=s.marks.fact) return drawFact(x,input.fact,t-s.marks.fact,s.marks.factDuration,images,kit(x));
     s.draw(x,t,images);
     const m=s.marks;
     if (m?.start != null && t<m.reveal && (input.kind!=='question' || t>=m.start)) {
