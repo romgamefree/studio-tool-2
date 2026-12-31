@@ -1,0 +1,40 @@
+@title Khi bạn nộp bài quá sớm
+@template rush
+@actor Me raccoon #63dfc2 Bắp
+@actor Brain bot #93a5ff Gác Thi
+@actor Duy fox #ffae72 Khoai
+@time 08:01
+@chat phòng-thi
+Me: xong.
+Duy: mới 1 phút mà?
+Me: đề có 1 câu
+@typing Duy 0.7
+@zoom hold
+Duy: mày lật mặt sau chưa
+@pause 0.45
+@sfx scratch
+@zoom snap
+Me: ...
+@join Brain
+Brain: Bắp đã nộp bài.
+Me: thầy ơi
+Me: cho em xin lại tờ đề
+@typing Brain 0.85
+Brain: được
+@sfx sparkle
+@face laugh
+Me: em cảm ơn thầy
+@pause 0.4
+@zoom slow
+Brain: em muốn lấy tờ nào?
+@pause 0.55
+@face shocked
+@zoom snap
+Me: TỜ NÀO???
+@pause 0.5
+@cut 3 giây sau
+@time 08:02
+Duy: cả lớp có 4 tờ.
+@pause 0.5
+@leave Me
+@pause 0.7

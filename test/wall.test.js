@@ -72,7 +72,7 @@ test('drawing: every part and the thumbnail come out at any size, and the music 
 });
 
 // ---------- through the server ----------
-const PORT = 5394; let app, call, dir, id;
+const PORT = 5396; let app, call, dir, id;
 before(async () => { app = await startServer(PORT); ({ call, dir } = app); });
 after(() => app?.stop());
 const finish = async job => { for (;;) { const j = (await call('GET', `/api/jobs/${job}`)).body; if (j.state !== 'running') return j; await new Promise(r => setTimeout(r, 60)); } };

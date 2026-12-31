@@ -52,7 +52,7 @@ export async function startServer(port) {
   await fs.writeFile(path.join(dir, 'modal.toml'), '[Khac]\ntoken_id = "ak-Khac"\ntoken_secret = "as-Khac"\n\n[Nha]\ntoken_id = "ak-Nha"\ntoken_secret = "as-Nha"\nactive = true\n');
   const online = http.createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; const [status, answer] = googleAnswer(google, q.url, q.headers['x-goog-api-key'] ?? '', b && JSON.parse(b)); r.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer)); });
   await new Promise(r => online.listen(0, '127.0.0.1', r));
-  const env = { ...process.env, PORT: port, QA_DATA_DIR: dir, PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH, MODAL_CONFIG_PATH: path.join(dir, 'modal.toml'), GOOGLE_TTS_BASE: `http://127.0.0.1:${online.address().port}` };
+  const env = { ...process.env, QA_DISABLE_LOCAL: '1', PORT: port, QA_DATA_DIR: dir, PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH, MODAL_CONFIG_PATH: path.join(dir, 'modal.toml'), GOOGLE_TTS_BASE: `http://127.0.0.1:${online.address().port}` };
   const server = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(MODAL), 'server/index.js'], { cwd: path.resolve(import.meta.dirname, '..'), env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((r, j) => { server.stdout.once('data', r); server.once('exit', () => j(new Error('server did not start'))); });
 

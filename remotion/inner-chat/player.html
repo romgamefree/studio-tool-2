@@ -1,0 +1,71 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INNER CHAT • Phòng dựng</title>
+<style>
+*{box-sizing:border-box}body{background:#0e0e19;color:#efeffa;font:16px Arial;margin:0}main{max-width:1460px;padding:3vw;margin:auto}header,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{margin-bottom:22px}strong{font-size:22px;margin-right:auto;letter-spacing:-.6px}em{color:#d9fc79;font-style:normal}button,select{color:inherit;cursor:pointer;background:#242439;border:1px solid #39394b;padding:12px 16px;border-radius:12px;font:inherit;max-width:100%}article{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px}section{position:relative}aside{position:absolute;inset:0;overflow:auto;scrollbar-width:thin;border:1px solid #313146;border-radius:16px;background:#151524}aside button{width:100%;border-radius:0;border:0;border-bottom:1px solid #2f2f43;background:none;text-align:left;line-height:1.4;font-size:15px}small{display:block;font-size:13px;color:#a8a8c5;margin-bottom:5px}button:hover,button.on{background:#303049}button.on{box-shadow:inset 3px 0 #d9fc79}canvas{display:block;width:100%;border-radius:16px;cursor:pointer;border:1px solid #303049}footer{margin-top:18px}input{flex:1;min-width:70px;accent-color:#d9fc79}footer button:first-child{background:#d9fc79;color:#111122;font-weight:bold}span{font-size:14px;font-variant-numeric:tabular-nums}@media(max-width:850px){article{display:block}section{height:310px;margin-top:24px}}
+</style><main></main><script>
+/*source*/
+const h=React.createElement,fmt=n=>Math.floor(n/1440)+':'+String(Math.floor(n/24)%60).padStart(2,'0')
+function App(){
+ const [idx,select]=React.useState(0),[n,set]=React.useState(0),[playing,play]=React.useState(false),[muted,mute]=React.useState(false)
+ const canvas=React.useRef(),audio=React.useRef(),list=React.useRef()
+ const [drafts,update]=React.useState({}),[cuts,apply]=React.useState({}),[error,warn]=React.useState('')
+ const d=cuts[idx]||episodes[idx],draft=drafts[idx]??d.raw,cur=d.events.findLast(e=>e.t<=n)
+ function preview(){
+  try{
+   const next=compile(draft,d.id)
+   jump(0);apply({...cuts,[idx]:next});warn('')
+   return true
+  }catch(err){warn(err.message);return false}
+ }
+ function download(){
+  if(!preview())return
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([draft],{type:'text/plain;charset=utf-8'}))
+  a.download='tap-moi.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+ }
+ function listen(e){
+    audio.current??=new AudioContext()
+    if(audio.current.state==='suspended')audio.current.resume()
+    const a=audio.current,b=a.createBuffer(1,38400,48000),x=b.getChannelData(0)
+    for(let i=0;i<x.length;i++)x[i]=chime(e,i)
+    const src=a.createBufferSource();src.buffer=b;src.connect(a.destination);src.start()
+ }
+ function jump(x){play(false);set(x)}
+ function toggle(){
+  if(n>=d.length-1)set(0)
+  audio.current??=new AudioContext();audio.current.resume();play(!playing)
+ }
+ React.useLayoutEffect(()=>paint(canvas.current.getContext('2d'),d,!playing&&n===0?7:n),[d,n,playing])
+ React.useEffect(()=>{
+  if(!playing)return
+  const start=performance.now()-n*1000/24;let id,last=n-1
+  function tick(now){
+   const pos=Math.min(d.length-1,Math.floor(Math.max(0,now-start)*24/1000))
+   const e=d.events.findLast(v=>v.t<=pos)
+   if(!muted&&e.t>last&&e.fx&&pos-e.t<4){
+    listen(e)
+   }
+   last=pos;set(pos)
+   if(pos>=d.length-1)play(false);else id=requestAnimationFrame(tick)
+  }
+  id=requestAnimationFrame(tick);return()=>cancelAnimationFrame(id)
+ },[playing,d,muted])
+ React.useEffect(()=>{const el=list.current.querySelector('.on');if(el&&playing)list.current.scrollTop=el.offsetTop-100},[cur,playing])
+ return h(React.Fragment,null,h('header',null,h('strong',null,'INNER ',h('em',null,'CHAT'),'   /   Studio'),h('select',{value:idx,onChange:e=>{jump(0);warn('');select(+e.target.value)}},episodes.map((v,i)=>h('option',{key:i,value:i},v.title)))),
+ h('article',null,h('div',null,h('canvas',{ref:canvas,width:1280,height:720,onClick:toggle}),
+ h('footer',null,h('button',{onClick:toggle},playing?'Dừng':'Phát'),h('input',{type:'range',min:0,max:d.length-1,value:n,onChange:e=>jump(+e.target.value)}),h('span',null,fmt(n)+' / '+fmt(d.length)),h('button',{onClick:()=>mute(!muted)},muted?'Bật tiếng':'Tắt tiếng')),
+ h('details',{open:true,style:{marginTop:20}},h('summary',{style:{cursor:'pointer'}},'Kịch bản · '+(d.style==='rush'?'Rush':'Inner Chat')),
+ h('footer',null,h('button',{onClick:preview},'Dựng thử'),h('button',{onClick:download},'Tải kịch bản'),h('button',{onClick:()=>{update({...drafts,[idx]:episodes[idx].raw});warn('');jump(0);apply({...cuts,[idx]:episodes[idx]})}},'Khôi phục mẫu')),
+ error&&h('p',{role:'alert',style:{color:'#ff91ad'}},error),
+ h('textarea',{'aria-label':'Kịch bản',spellCheck:false,value:draft,onChange:e=>update({...drafts,[idx]:e.target.value}),style:{width:'100%',height:300,marginTop:14,padding:16,background:'#19192a',color:'#eff2ff',font:'16px/1.55 monospace',border:'1px solid #464660',borderRadius:12}}),
+ h('small',null,'Chỉnh nội dung rồi bấm Dựng thử. Tải kịch bản trước khi đóng trang. Để xuất MP4, lưu vào episodes/tap-moi.txt rồi chạy npm run render -- tap-moi.')),
+ h('details',{style:{marginTop:18}},h('summary',null,'Prompt ChatGPT · Rush'),h('textarea',{readOnly:true,onFocus:e=>e.target.select(),value:rushPrompt,style:{width:'100%',height:200,padding:12,marginTop:10}})),
+ h('details',{style:{marginTop:18}},h('summary',{style:{cursor:'pointer'}},'Nghe thử 18 hiệu ứng âm thanh'),
+ h('footer',null,Object.keys(sounds).filter(k=>k!=='quiet').map(sound=>h('button',{key:sound,onClick:()=>{play(false);listen({sound})}},sound))))),
+ h('section',null,h('aside',{ref:list},d.events.filter(e=>e.fx).map(e=>{
+  const m=e.items.at(-1)
+  return h('button',{key:e.t,className:cur===e?'on':'',onClick:()=>jump(Math.min(e.t+7,d.length-1))},h('small',null,fmt(e.t)+'   ·   '+(m?.by?(d.actors[m.by]?.name||cast[m.by][0]):e.room)+' · '+e.sound),e.card||m?.notice||(e.fx==='heart'?'♥ '+(d.actors[m.react]?.name||cast[m.react][0]):m?.text||(m?.typing?'Đang nhập…':e.room)))
+ })))))
+}
+ReactDOM.createRoot(document.querySelector('main')).render(h(App))
+</script></html>

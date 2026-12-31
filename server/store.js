@@ -1,4 +1,5 @@
 // Projects live in data/projects/<id>/: project.json, assets/, cache/, output/. A project is a quiz video, or a wall video when its type is "wall".
+import { seedPictures, seedPizza } from './guess-samples.js';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -6,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultProject, normalizeProject, uid } from '../shared/model.js';
 import { defaultWall, normalizeWall } from '../shared/wall/model.js';
-import { PREP_VERSION, prepareBackground, prepareTransition, probe } from './media.js';
+import { ffmpeg, PREP_VERSION, prepareBackground, prepareTransition, probe } from './media.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = path.resolve(process.env.QA_DATA_DIR || path.join(ROOT, 'data'));
@@ -30,12 +31,17 @@ export async function readProject(id) {
 export async function listProjects() {
   const ids = await fs.readdir(PROJECTS).catch(() => []);
   const all = await Promise.all(ids.map(id => readProject(id).catch(() => null)));
-  return all.filter(Boolean).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, type: p.type ?? 'quiz', questions: p.questions?.length ?? 0, walls: p.rounds?.length ?? 0 })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return all.filter(Boolean).map(p => ({ id: p.id, template: p.template, name: p.name, updatedAt: p.updatedAt, type: p.type ?? 'quiz', questions: p.questions?.length ?? 0, walls: p.rounds?.length ?? 0 })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function createProject(name, type) {
+export async function createProject(name, template, type) {
   const id = uid(); await fs.mkdir(path.join(projectDir(id), 'assets'), { recursive: true });
-  await write(id, type === 'wall' ? normalizeWall(defaultWall(name || undefined)) : normalizeProject({ ...defaultProject(), name: name || undefined })); return readProject(id);
+  if (type === 'wall') { await write(id, normalizeWall(defaultWall(name || undefined))); return readProject(id); }
+  const project = defaultProject(name || undefined, template);
+  if (project.avoid) await seedPizza(project,projectDir(id));
+  if (project.guess && project.template!=='emoji') await seedPictures(project,projectDir(id));
+  await write(id,normalizeProject(project));
+  return readProject(id);
 }
 
 export async function duplicateProject(id) {
@@ -74,6 +80,28 @@ export async function addAsset(id, kind, tmp, { name = '', cutout = false }) {
     const ext = imageType(head); if (!ext) throw httpError(400, 'Ảnh phải là PNG, JPG hoặc WebP.');
     if (!(await probe(tmp).catch(() => ({}))).video) throw httpError(400, 'File ảnh bị hỏng.');
     const file = `${kind === 'logo' ? 'logo' : 'img'}-${hash}.${ext}`; await fs.copyFile(tmp, path.join(assets, file)); return { file, cutout };
+  }
+  if(kind==='fact'||kind==='clue'){
+    const clue=kind==='clue', size=clue?'1152:648':'1920:780';
+    const info=await probe(tmp).catch(()=>null);
+    if(!info?.video || info.still || !info.duration) throw httpError(400,'Hãy chọn một video có thời lượng hợp lệ.');
+    const file=kind+'-'+hash+'.mp4', work=path.join(assets,uid()+'.mp4');
+    try{
+      await ffmpeg(['-i',tmp,'-map','0:v:0','-t',clue?30:7,'-an','-vf',
+        `fps=30,scale=${size}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${size}:(ow-iw)/2:(oh-ih)/2:color=0x091332,setsar=1`,
+        '-c:v','libx264','-preset','veryfast','-crf',18,'-pix_fmt','yuv420p','-movflags','+faststart',work]);
+      if(!(await probe(work)).duration) throw Error('Video trống');
+      await fs.rename(work,path.join(assets,file));
+      if(clue){
+        const poster='img-'+hash+'.jpg';
+        await ffmpeg(['-i',path.join(assets,file),'-frames:v',1,'-q:v',2,path.join(assets,poster)]);
+        return {file,name,poster:{file:poster,cutout:false}};
+      }
+      return {file,name};
+    }catch{
+      await fs.rm(work,{force:true});
+      throw httpError(400,'Không xử lý được video. Hãy thử MP4 hoặc MOV khác.');
+    }
   }
   if (kind === 'music') {
     const ext = (/\.(mp3|wav|m4a|aac|ogg|flac)$/i.exec(name)?.[1] ?? '').toLowerCase(); if (!ext) throw httpError(400, 'Nhạc phải là MP3, WAV, M4A, AAC, OGG hoặc FLAC.');

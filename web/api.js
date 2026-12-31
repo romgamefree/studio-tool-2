@@ -11,7 +11,7 @@ const q = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== und
 export const api = {
   meta: () => call('GET', '/meta'),
   projects: () => call('GET', '/projects'),
-  create: (name, type) => call('POST', '/projects', { name, type }),
+  create: (name, template, type) => call('POST', '/projects', { name, template, type }),
   project: id => call('GET', `/projects/${id}`),
   save: (id, p) => call('PUT', `/projects/${id}`, p),
   duplicate: id => call('POST', `/projects/${id}/duplicate`, {}),
@@ -32,7 +32,7 @@ export const api = {
   wallSound: (howto, rounds, look) => call('POST', '/wall/sound', { howto, rounds, look }),
 };
 
-export const assetUrl = (id, a) => (a?.file ? `/files/p/${id}/assets/${a.file}` : null);
+export const assetUrl = (id, a) => a?.emoji ? '/api/emoji/'+a.file : (a?.file ? `/files/p/${id}/assets/${a.file}` : null);
 export const backgroundUrl = (p, file) => (p.media.background ? `/files/p/${p.id}/assets/${p.media.background.dir}/${file}` : `/files/defaults/background/${file}`);
 
 /** Straightens, shrinks and re-encodes a picture; notes whether it is a cut-out with a clear background. */

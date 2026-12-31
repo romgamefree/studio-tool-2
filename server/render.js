@@ -1,3 +1,4 @@
+import { loadArtwork } from './artwork.js';
 // Turns a quiz project into an MP4: voices -> scenes in parallel (cached) -> join with music -> thumbnail.
 // Wall projects share the queue and the job reports; their pipeline is in wall-render.js.
 import { fork, spawn } from 'node:child_process';
@@ -28,7 +29,8 @@ async function pool(items, n, fn) {
 
 let engine;
 /** Changes whenever the drawing or mixing code changes, which invalidates cached scenes. */
-const engineHash = () => (engine ??= (async () => { const h = createHash('sha1'); for (const f of ['shared/scenes.js', 'server/scene-worker.js', 'server/media.js']) h.update(await fs.readFile(path.join(ROOT, f))); return h.digest('hex'); })());
+const imagePath=(dir,ref)=>ref.emoji?path.join(ROOT,'node_modules/@twemoji/svg',ref.file):path.join(dir,'assets',ref.file);
+const engineHash = () => (engine ??= (async () => { const h = createHash('sha1'); for (const f of ['shared/scenes.js', 'shared/fact.js', 'shared/progress.js', 'shared/templates/popular.js', 'shared/templates/guess.js', 'shared/templates/avoid.js', 'server/scene-worker.js', 'server/artwork.js', 'server/media.js']) h.update(await fs.readFile(path.join(ROOT, f))); return h.digest('hex'); })());
 
 export function getJob(id) {
   const j = jobs.get(id); if (!j) throw httpError(404, 'Không tìm thấy lượt xuất.'); const { abort, scenesAt, reused, ...view } = j;
@@ -65,14 +67,14 @@ async function render(job, project, height) {
     const dur = Object.fromEntries(spoken.map(([k, v]) => [k, v.duration])), frames = Math.round(buildScene(input, dur, media.transition).end * FPS);
     const { say, ...look } = input, key = createHash('sha1').update(JSON.stringify([base, look, spoken.map(([k, v]) => [k, v.hash]), media.background, input.first && input.last ? 0 : media.transition, height, encoder])).digest('hex').slice(0, 20);
     job.totalFrames += frames; job.done++;
-    return { key, input, dur, frames, out: path.join(cache, key), voices: Object.fromEntries(spoken.map(([k, v]) => [k, v.file])), images: Object.fromEntries(Object.entries(input.images).filter(e => e[1]).map(([k, im]) => [k, path.join(dir, 'assets', im.file)])) };
+    return { key, input, dur, frames, out: path.join(cache, key), voices: Object.fromEntries(spoken.map(([k, v]) => [k, v.file])), images: Object.fromEntries(Object.entries(input.images).filter(e => e[1]).map(([k, im]) => [k, imagePath(dir,im)])) };
   });
 
   job.phase = 'scenes'; job.done = 0; job.scenesAt = Date.now(); const fresh = [];
   for (const p of plans) if (await exists(p.out + '.mp4')) { job.cached++; job.done++; job.reused += p.frames; job.frames[p.key] = p.frames; } else fresh.push(p);
   await pool(fresh, WORKERS, async p => {
     signal.throwIfAborted();
-    await renderScene({ input: p.input, dur: p.dur, voices: p.voices, images: p.images, out: p.out, background: media.background, transition: media.transition, height, encoder }, signal, f => { job.frames[p.key] = f; });
+    await renderScene({ clueVideo:p.input.clip?path.join(dir,'assets',p.input.clip):null, factVideo:p.input.fact?.video?path.join(dir,'assets',p.input.fact.video):null, input: p.input, dur: p.dur, voices: p.voices, images: p.images, out: p.out, background: media.background, transition: media.transition, height, encoder }, signal, f => { job.frames[p.key] = f; });
     job.frames[p.key] = p.frames; job.done++;
   });
 
@@ -129,7 +131,12 @@ export async function renderThumb(project, file) {
   if (project.type === 'wall') return wallThumb(project, file);
   GlobalFonts.registerFromPath(path.join(ROOT, 'assets/fonts/BeVietnamPro-Black.ttf'), 'BV');
   const p = thumbInput(project), { background } = await projectMedia(project), images = {};
-  if (p.images.main) images.main = await loadImage(path.join(projectDir(project.id), 'assets', p.images.main.file));
+  const loaded=new Map();
+  for(const [key,ref] of Object.entries(p.images)){
+    if(!ref) continue;
+    if(!loaded.has(ref.file)) loaded.set(ref.file,await loadArtwork(imagePath(projectDir(project.id),ref)));
+    images[key]=loaded.get(ref.file);
+  }
   const mixer = hueMatrix(p.hue, 1.2).flatMap((row, i) => row.map((v, j) => `${'rgb'[i]}${'rgb'[j]}=${v}`)).join(':');
   const bg = await loadImage(await ffmpeg(['-i', path.join(background, 'still.jpg'), '-vf', `format=gbrp,colorchannelmixer=${mixer}`, '-frames:v', 1, '-c:v', 'png', '-f', 'image2pipe', '-']));
   const c = createCanvas(TW * 3, TH * 3), x = c.getContext('2d'); x.scale(3, 3); x.drawImage(bg, 0, 0, TW, TH); drawThumb(x, p, images);

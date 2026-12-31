@@ -200,9 +200,44 @@ dialog::backdrop { background: rgba(20, 16, 60, .5); }
 
 @media (max-width: 1080px) {
   .editor { height: auto; grid: 'top' 'main' 'nav' 'aside' / minmax(0, 1fr); }
-  .editor > main { padding: 14px; position: sticky; top: 0; z-index: 2; background: var(--page); }
+  .editor > main { padding: 14px; background: var(--page); }
   nav, aside { border: 0; border-top: 1px solid var(--line); }
   nav .scenes { max-height: 300px; }
   .top { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) { .scene, button { transition: background-color .12s; } }
+
+.formats, .promptFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.formats { width:100%; grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr)); }
+.formats button { display:grid; gap:6px; padding:18px; text-align:left; background:transparent; color:inherit; border:2px solid var(--line); }
+.formats strong { font-size:17px; }
+.formats button[aria-pressed=true] { border-color:#8062ea; background:#8862ee18; }
+.formats button:hover:not(:disabled), .letterPicker button:hover:not(:disabled) { background:var(--tint); color:var(--ink); border-color:#8062ea; }
+.promptFields label { display:grid; gap:4px; }
+.promptFields input, .scoreRow input { width:100%; min-width:0; padding:9px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; }
+.scoreRow { display:grid; grid-template-columns:18px minmax(0,1fr) 68px 28px; gap:6px; align-items:center; margin-bottom:8px; }
+.scoreRow button { padding:4px; }
+.segments.barStyles { display:grid; grid-template-columns:1fr 1fr; }
+.clueGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.field input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:white; cursor:pointer; }
+
+.letterPicker { display:flex; flex-wrap:wrap; gap:6px; }
+.letterPicker button { min-width:36px; padding:8px; border:1px solid var(--line); color:inherit; background:transparent; }
+.letterPicker button[aria-pressed=true] { color:#071839; background:#6ffff2; border-color:#23c6be; }
+.letterPicker button[aria-pressed=true]:hover:not(:disabled) { background:#42e5d8; color:#071839; border-color:#087c76; }
+.promptActions { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; margin-top:14px; }
+.promptActions small { flex:1 1 220px; }
+.promptActions small:empty { display:none; }
+.box code { overflow-wrap:anywhere; }
+.promptFields > label, .promptFields select { min-width:0; }
+
+.segments.thumbStyles { display:grid; grid-template-columns:1fr 1fr; }
+.thumbStyles button[aria-checked=true] { outline:2px solid #8062ea; }
+.thumbSlots { display:grid; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); gap:6px; margin-top:8px; }
+.thumbSlots button { position:relative; height:48px; padding:3px; background:var(--page); border:1px solid var(--line); overflow:hidden; }
+.thumbSlots button:hover:not(:disabled) { background:var(--tint); border-color:#8062ea; }
+.thumbSlots button[aria-pressed=true] { outline:2px solid #7653ea; outline-offset:0; }
+.thumbSlots img { width:100%; height:100%; object-fit:contain; }
+.thumbSlots span { position:absolute; left:2px; bottom:2px; background:#15103adb; color:white; border-radius:5px; padding:1px 4px; font-size:11px; }
+.searchHint { display:grid; gap:5px; min-width:0; }
+.searchHint a { justify-self:start; font-size:13px; font-weight:600; color:#4433b5; }
