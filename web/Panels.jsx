@@ -143,8 +143,8 @@ export function QuestionPanel({ project, index, set, actions, notify, note }) {
 export function IntroPanel({ project, set }) {
   const v = project.intro;
   return (<><header><h2>Intro</h2></header>
-    <Text label={layout?"Tiêu đề · chữ trắng":"Dòng chữ trên"} max={40} value={v.line1} onChange={s => set(['intro', 'line1'], s)} />
-    <Text label={layout?"Tiêu đề · chữ vàng":"Dòng chữ dưới"} max={40} value={v.line2} onChange={s => set(['intro', 'line2'], s)} />
+    <Text label="Dòng chữ trên" max={40} value={v.line1} onChange={s => set(['intro', 'line1'], s)} />
+    <Text label="Dòng chữ dưới" max={40} value={v.line2} onChange={s => set(['intro', 'line2'], s)} />
     {v.pills.map((s, i) => <Text key={i} label={`Nhãn luật chơi ${i + 1}`} max={40} value={s} onChange={t => set(['intro', 'pills', i], t)} hint={i === 2 ? 'Để trống nhãn nào thì nhãn đó không hiện. {n} là số câu, {s} là số giây.' : undefined} />)}
     <Text label="Lời chào" rows={2} max={400} value={v.say1} onChange={s => set(['intro', 'say1'], s)} />
     <Text label="Lời đọc luật chơi" rows={3} max={400} value={v.say2} onChange={s => set(['intro', 'say2'], s)} /></>);
