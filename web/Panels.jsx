@@ -9,11 +9,11 @@ export function Text({ label, value, onChange, hint, rows, max, placeholder, foc
   const id = useId(), props = { id, value, placeholder, autoFocus: focus, maxLength: max, onChange: e => onChange(e.target.value) };
   return <div className="field"><label htmlFor={id}>{label}</label>{rows ? <textarea rows={rows} {...props} /> : <input type="text" {...props} />}{hint && <small>{hint}</small>}</div>;
 }
-function Range({ label, value, onChange, min, max, step = 1, show = v => v }) {
+export function Range({ label, value, onChange, min, max, step = 1, show = v => v }) {
   const id = useId();
   return <div className="field"><label htmlFor={id}>{label}<output>{show(value)}</output></label><input id={id} type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)} /></div>;
 }
-const Toggle = ({ label, value, onChange }) => <label className="toggle"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} /><span>{label}</span></label>;
+export const Toggle = ({ label, value, onChange }) => <label className="toggle"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} /><span>{label}</span></label>;
 
 function Drop({ label, accept, onFile, children, busy, className = '' }) {
   const [over, setOver] = useState(false);

@@ -1,16 +1,18 @@
-// Projects live in data/projects/<id>/: project.json, assets/, cache/, output/.
+// Projects live in data/projects/<id>/: project.json, assets/, cache/, output/. A project is a quiz video, or a wall video when its type is "wall".
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultProject, normalizeProject, uid } from '../shared/model.js';
+import { defaultWall, normalizeWall } from '../shared/wall/model.js';
 import { PREP_VERSION, prepareBackground, prepareTransition, probe } from './media.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = path.resolve(process.env.QA_DATA_DIR || path.join(ROOT, 'data'));
 const PROJECTS = path.join(DATA, 'projects');
 
+const normalize = raw => (raw?.type === 'wall' ? normalizeWall(raw) : normalizeProject(raw));
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
 export function projectDir(id) { if (!/^[a-z0-9]{4,40}$/.test(id)) throw httpError(404, 'Không tìm thấy dự án.'); return path.join(PROJECTS, id); }
 export const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'video';
@@ -22,24 +24,24 @@ async function write(id, p) {
 
 export async function readProject(id) {
   const raw = await fs.readFile(path.join(projectDir(id), 'project.json'), 'utf8').catch(() => { throw httpError(404, 'Không tìm thấy dự án.'); }), j = JSON.parse(raw);
-  return { ...normalizeProject(j), id, updatedAt: j.updatedAt };
+  return { ...normalize(j), id, updatedAt: j.updatedAt };
 }
 
 export async function listProjects() {
   const ids = await fs.readdir(PROJECTS).catch(() => []);
   const all = await Promise.all(ids.map(id => readProject(id).catch(() => null)));
-  return all.filter(Boolean).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, questions: p.questions.length })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return all.filter(Boolean).map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, type: p.type ?? 'quiz', questions: p.questions?.length ?? 0, walls: p.rounds?.length ?? 0 })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function createProject(name) {
+export async function createProject(name, type) {
   const id = uid(); await fs.mkdir(path.join(projectDir(id), 'assets'), { recursive: true });
-  await write(id, normalizeProject({ ...defaultProject(), name: name || undefined })); return readProject(id);
+  await write(id, type === 'wall' ? normalizeWall(defaultWall(name || undefined)) : normalizeProject({ ...defaultProject(), name: name || undefined })); return readProject(id);
 }
 
 export async function duplicateProject(id) {
   const p = await readProject(id), copy = uid();
   await fs.cp(path.join(projectDir(id), 'assets'), path.join(projectDir(copy), 'assets'), { recursive: true });
-  await write(copy, normalizeProject({ ...p, rev: 0, name: `${p.name} (bản sao)` })); return readProject(copy);
+  await write(copy, normalize({ ...p, rev: 0, name: `${p.name} (bản sao)` })); return readProject(copy);
 }
 
 /** Deleted projects are moved to data/trash so they can be recovered by hand. */
@@ -52,7 +54,7 @@ const saving = new Map();
 /** Rejects a save based on an outdated revision, so two open tabs cannot overwrite each other. */
 export function saveProject(id, raw) {
   const next = (saving.get(id) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    const old = await readProject(id), p = normalizeProject(raw);
+    const old = await readProject(id), p = normalize({ ...raw, type: old.type }); // a save never turns one kind of video into the other
     if (p.rev !== old.rev) throw httpError(409, 'Dự án vừa được sửa ở một cửa sổ khác. Hãy tải lại trang.');
     p.rev++; await write(id, p); return p.rev;
   });

@@ -10,6 +10,8 @@ import { run } from './media.js';
 import { ROOT, addAsset, createProject, defaultMedia, duplicateProject, httpError, listProjects, projectDir, readProject, saveProject, trashProject } from './store.js';
 import { activeJob, cancelJob, getJob, renderThumb, startRender } from './render.js';
 import { SOURCES, TTS_DIR, listSources, resolveVoice, speak } from './tts.js';
+import { LOOK_NAMES, MAX_ROUNDS } from '../shared/wall/model.js';
+import { SOUND_DIR, wallSound } from './wall-render.js';
 
 const PORT = +(process.env.PORT || 5178), HOST = '127.0.0.1', dev = process.argv.includes('--dev');
 const app = express(); app.disable('x-powered-by');
@@ -30,7 +32,7 @@ api.get('/meta', async (_q, res) => {
   res.json({ sources: sources.map(({ voices, ...s }) => s), voices: sources.flatMap(s => s.voices), mac: process.platform === 'darwin', transition: { inSec: d.transition.inSec, outSec: d.transition.outSec } });
 });
 api.get('/projects', async (_q, res) => res.json(await listProjects()));
-api.post('/projects', json, async (q, res) => res.json(await createProject(String(q.body?.name ?? ''))));
+api.post('/projects', json, async (q, res) => res.json(await createProject(String(q.body?.name ?? ''), q.body?.type)));
 api.get('/projects/:id', async (q, res) => res.json(await readProject(q.params.id)));
 api.put('/projects/:id', json, async (q, res) => res.json({ rev: await saveProject(q.params.id, q.body) }));
 api.delete('/projects/:id', async (q, res) => { if (activeJob()?.projectId === q.params.id) throw httpError(409, 'Dự án đang được xuất, chưa xóa được.'); await trashProject(q.params.id); res.json({ ok: true }); });
@@ -63,6 +65,12 @@ api.post('/tts', json, async (q, res) => {
   res.json({ voice: found, lines: spoken });
 });
 
+// The music of a wall video with this many walls, for the preview; made once, then served as a file.
+api.post('/wall/sound', json, async (q, res) => {
+  const n = +q.body?.rounds; if (!Number.isInteger(n) || n < 0 || n > MAX_ROUNDS) throw httpError(400, 'Số bức tường không hợp lệ.');
+  const s = await wallSound({ howto: q.body?.howto !== false, look: Object.hasOwn(LOOK_NAMES, q.body?.look) ? q.body.look : 'classic', rounds: Array.from({ length: n }, () => ({})) }); res.json({ url: `/files/wall-sound/${s.name}`, seconds: s.seconds });
+});
+
 api.post('/projects/:id/render', json, async (q, res) => res.json({ job: startRender(await readProject(q.params.id), { height: q.body?.height, scene: q.body?.scene ?? null }) }));
 api.get('/jobs/active', (_q, res) => res.json(activeJob()));
 api.get('/jobs/:id', (q, res) => res.json(getJob(q.params.id)));
@@ -87,6 +95,7 @@ api.use((_q, _s, next) => next(httpError(404, 'Không có chức năng này.')))
 const AREAS = new Set(['assets', 'cache', 'output']);
 app.get('/files/p/:id/:area/*rest', (q, res, next) => { if (!AREAS.has(q.params.area)) return next(httpError(404, 'Không tìm thấy file.')); res.sendFile(q.params.rest.join('/'), { root: path.join(projectDir(q.params.id), q.params.area), ...(q.query.download !== undefined && { headers: { 'Content-Disposition': 'attachment' } }) }, e => e && !res.headersSent && next(httpError(404, 'Không tìm thấy file.'))); });
 app.use('/files/tts', express.static(TTS_DIR, { immutable: true, maxAge: '1y' }));
+app.use('/files/wall-sound', express.static(SOUND_DIR, { maxAge: '1h' }));
 app.get('/files/defaults/:kind/:file', async (q, res, next) => { const d = ['background', 'transition'].includes(q.params.kind) && (await defaultMedia())[q.params.kind]; if (!d) return next(httpError(404, 'Không tìm thấy file.')); res.sendFile(q.params.file, { root: d.dir }, e => e && !res.headersSent && next(httpError(404, 'Không tìm thấy file.'))); });
 app.use('/assets', express.static(path.join(ROOT, 'assets'), { maxAge: '1h' }));
 

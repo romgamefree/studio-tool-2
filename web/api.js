@@ -11,7 +11,7 @@ const q = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== und
 export const api = {
   meta: () => call('GET', '/meta'),
   projects: () => call('GET', '/projects'),
-  create: name => call('POST', '/projects', { name }),
+  create: (name, type) => call('POST', '/projects', { name, type }),
   project: id => call('GET', `/projects/${id}`),
   save: (id, p) => call('PUT', `/projects/${id}`, p),
   duplicate: id => call('POST', `/projects/${id}/duplicate`, {}),
@@ -29,6 +29,7 @@ export const api = {
   outputs: id => call('GET', `/projects/${id}/outputs`),
   thumbnail: id => call('POST', `/projects/${id}/thumbnail`, {}),
   reveal: id => call('POST', `/projects/${id}/reveal`, {}),
+  wallSound: (howto, rounds, look) => call('POST', '/wall/sound', { howto, rounds, look }),
 };
 
 export const assetUrl = (id, a) => (a?.file ? `/files/p/${id}/assets/${a.file}` : null);

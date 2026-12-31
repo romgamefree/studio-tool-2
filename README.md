@@ -1,8 +1,13 @@
-# Xưởng video đố vui
+# Xưởng video
 
-Trang web chạy trên máy của bạn để làm video đố vui: nhập câu hỏi, gắn ảnh, chọn giọng đọc, xem trước, rồi xuất ra file MP4 kèm thumbnail.
+Trang web chạy trên máy của bạn để làm hai loại video, mỗi loại đều xem trước được rồi xuất ra file MP4 kèm thumbnail:
 
-Mỗi video gồm: intro → các câu hỏi (đọc câu hỏi, đếm giờ, hiện đáp án) → màn chấm điểm → outro. Giữa các cảnh có hiệu ứng chuyển cảnh.
+- **Đố vui:** nhập câu hỏi, gắn ảnh, chọn giọng đọc.
+- **Vượt tường:** bức tường khoét hình người bay tới theo nhạc, người xem tạo dáng cho lọt. Xem mục [Video vượt tường](#video-vượt-tường).
+
+Ở trang đầu, chọn loại video rồi bấm **Tạo video**. Các mục dưới đây nói về video đố vui, trừ khi ghi khác.
+
+Mỗi video đố vui gồm: intro → các câu hỏi (đọc câu hỏi, đếm giờ, hiện đáp án) → màn chấm điểm → outro. Giữa các cảnh có hiệu ứng chuyển cảnh.
 
 ## Chạy
 
@@ -87,6 +92,20 @@ Dán khóa vào ô **Khóa API**. Các bước lấy khóa nằm trong mục **C
 - **Đọc sai tên riêng hoặc số:** mở câu hỏi, gõ lại cách đọc vào ô **Đọc câu hỏi** hoặc **Đọc đáp án**. Với giọng Modal, đổi một chữ hay dấu câu cũng cho ra bản đọc khác.
 - **Không tốn thêm:** câu đã đọc được lưu lại, nên sửa hình, đổi tốc độ đọc hay xuất lại đều không gọi Modal hay Google nữa.
 
+## Video vượt tường
+
+Mỗi video là một danh sách các bức tường. Mỗi tường dài 9,4 giây: cảnh báo, hiện dáng, đếm 3-2-1, rồi tường bay tới đúng nhịp nhạc. Trước đó có phần mở đầu và hướng dẫn cách chơi (tắt được), sau cùng là lời cảm ơn và nút đăng ký.
+
+- **Bốn phong cách hình ảnh:** đáy biển (mặc định cho video mới), giấy cắt, rèm tia sáng, sân khấu neon. Chọn ở **Cài đặt chung → Phong cách hình ảnh**. Mỗi phong cách có sân khấu, bức tường, chữ và bản nhạc riêng; dáng, nhịp và thứ tự tường giữ nguyên.
+- **Ba kiểu chơi:** 1 người, 2 người phối hợp chung một tường, 2 người đối kháng chia đôi màn hình.
+- **Mỗi tường:** chọn dáng trong bảng hình, màu tường và sân khấu. Dáng 1 người lật trái sang phải được.
+- **Tạo nhanh cả danh sách:** chọn số tường (tối đa 40) và kiểu chơi, web chọn dáng và màu ngẫu nhiên, hai tường liền nhau không trùng. Sau đó vẫn sửa được từng tường.
+- **Xem trước:** hình và nhạc giống video xuất ra. Nhạc cho mỗi độ dài được tạo một lần, mất vài giây.
+- **Chữ trên video:** mặc định là tiếng Anh. Đổi ở **Cài đặt chung → Chữ trên video**.
+- **Thumbnail:** chọn bức tường muốn đưa lên, ảnh xuất ra cỡ 1920 × 1080.
+
+Hình, nhạc và tiếng động đều do code tạo ra, không dùng file của ai khác. Video loại này không có giọng đọc nên không cần cấu hình Modal hay Google.
+
 ## File nằm ở đâu
 
 Tất cả nằm trong thư mục `data/`:
@@ -96,6 +115,7 @@ Tất cả nằm trong thư mục `data/`:
 | `data/projects/<mã>/output/` | Video và thumbnail đã xuất. Mở nhanh bằng nút **Mở thư mục** |
 | `data/projects/<mã>/assets/` | Ảnh, nền, nhạc đã tải lên |
 | `data/projects/<mã>/cache/` | Các cảnh đã dựng, để lần xuất sau chỉ dựng lại cảnh có sửa |
+| `data/cache/wall-sound/` | Nhạc của video vượt tường, mỗi độ dài một file, giữ 8 file dùng gần nhất |
 | `data/settings.json` | Khóa Google và token Modal đã nhập trên web. Đừng gửi file này cho người khác |
 | `data/trash/` | Video đã xóa trong web. Muốn lấy lại thì chuyển thư mục về `data/projects/` và bỏ phần `-` cùng dãy số ở cuối tên |
 
@@ -110,13 +130,18 @@ Xóa thư mục `cache` lúc nào cũng được khi cần thêm dung lượng, 
 
 ```bash
 npm run dev     # tự tải lại khi sửa giao diện
-npm test        # 29 bài kiểm thử, gồm một lần xuất video thật
+npm test        # 37 bài kiểm thử, gồm hai lần xuất video thật
 ```
 
 - `shared/`: mô hình dữ liệu, dòng thời gian và phần vẽ từng cảnh. Trình duyệt và máy chủ dùng chung nên bản xem trước giống video xuất ra.
-- `server/`: lưu dự án, giọng đọc, xử lý nền và chuyển cảnh, dựng video.
+- `shared/wall/`: toàn bộ video vượt tường: danh sách tường và nhịp (`model.js`), dáng người (`poses.js`), phần vẽ (`engine.js` giữ nhịp chuyển động và phong cách đầu tiên, `kit.js` là công cụ dùng chung, mỗi file trong `looks/` là một phong cách), nhạc (`sound.js`).
+- `server/`: lưu dự án, giọng đọc, xử lý nền và chuyển cảnh, dựng video. Video vượt tường dựng ở `wall-render.js` và `wall-worker.js`.
 - `modal/`: chương trình đọc chạy trên Modal và danh sách giọng. Sửa xong thì bấm **Cài lại giọng đọc** trên web, hoặc chạy `npm run voice:deploy` rồi khởi động lại web.
-- `web/`: giao diện React.
+- `web/`: giao diện React. Trang soạn video vượt tường là `web/wall/WallEditor.jsx`.
+
+Muốn thêm một phong cách: viết một file trong `shared/wall/looks/` theo mẫu các file có sẵn (chỉ cần vẽ lại những phần muốn khác), thêm vào `LOOKS` trong `engine.js`, tên tiếng Việt vào `LOOK_NAMES` trong `model.js` và một bản nhạc vào `TUNES` trong `sound.js`.
+
+Muốn thêm một dáng: thêm góc các khớp vào `POSES` trong `shared/wall/poses.js` và tên tiếng Việt vào `SOLO` trong `shared/wall/model.js`.
 
 Muốn thêm một nguồn giọng nữa: viết một module theo mẫu `server/tts-google.js`, thêm vào `SOURCES` trong `server/tts.js`, rồi thêm một thẻ trong `web/Voices.jsx`.
 

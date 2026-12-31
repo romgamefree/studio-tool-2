@@ -1,4 +1,5 @@
-// Turns a project into an MP4: voices -> scenes in parallel (cached) -> join with music -> thumbnail.
+// Turns a quiz project into an MP4: voices -> scenes in parallel (cached) -> join with music -> thumbnail.
+// Wall projects share the queue and the job reports; their pipeline is in wall-render.js.
 import { fork, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -12,6 +13,8 @@ import { buildScene, drawThumb, FPS, hueMatrix, sceneInput, TH, thumbInput, TW }
 import { ffmpeg, probe, RATE, videoEncoder } from './media.js';
 import { httpError, projectDir, projectMedia, ROOT, slugify } from './store.js';
 import { resolveVoice, speak } from './tts.js';
+import { validateWall } from '../shared/wall/model.js';
+import { renderWall, wallThumb } from './wall-render.js';
 
 const WORKERS = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2)));
 const jobs = new Map(); let active = null;
@@ -39,13 +42,13 @@ export function cancelJob(id) { getJob(id); const j = jobs.get(id); if (j.state 
 export function startRender(project, { height = 1080, scene = null } = {}) {
   if (active) throw httpError(409, 'Đang xuất một video khác. Hãy đợi hoặc hủy lượt đó.');
   if (![720, 1080].includes(height)) throw httpError(400, 'Độ phân giải không hỗ trợ.');
-  const problems = validateProject(project).filter(p => p.level === 'error' && (!scene || p.scene === scene));
+  const wall = project.type === 'wall', problems = (wall ? validateWall(project) : validateProject(project)).filter(p => p.level === 'error' && (!scene || p.scene === scene));
   if (problems.length) throw httpError(400, problems.slice(0, 3).map(p => p.message).join(' '));
-  if (scene && !sceneList(project).some(s => s.id === scene)) throw httpError(404, 'Không tìm thấy cảnh này.');
+  if (scene && (wall || !sceneList(project).some(s => s.id === scene))) throw httpError(404, 'Không tìm thấy cảnh này.');
   const job = { id: uid(), projectId: project.id, scene, state: 'running', phase: 'voice', done: 0, total: 0, cached: 0, frames: {}, reused: 0, totalFrames: 0, scenesAt: 0, startedAt: Date.now(), abort: new AbortController() };
   const awake = process.platform === 'darwin' ? spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}) : null; // no idle sleep during a long export
   jobs.set(job.id, job); active = job; for (const k of [...jobs.keys()].slice(0, -20)) jobs.delete(k);
-  render(job, project, height).then(result => Object.assign(job, { state: 'done', result }), e => { job.abort.abort(); /* stop the scenes still rendering */ Object.assign(job, job.cancelRequested ? { state: 'cancelled' } : { state: 'error', error: e.message, setup: e.setup }); })
+  (wall ? renderWall(job, project, height) : render(job, project, height)).then(result => Object.assign(job, { state: 'done', result }), e => { job.abort.abort(); /* stop the scenes still rendering */ Object.assign(job, job.cancelRequested ? { state: 'cancelled' } : { state: 'error', error: e.message, setup: e.setup }); })
     .finally(() => { awake?.kill(); job.endedAt = Date.now(); active = null; });
   return job.id;
 }
@@ -123,6 +126,7 @@ async function prune(cache, keep) { for (const f of await fs.readdir(cache)) if 
 
 /** 4K thumbnail under 2 MB, YouTube's strictest upload limit. */
 export async function renderThumb(project, file) {
+  if (project.type === 'wall') return wallThumb(project, file);
   GlobalFonts.registerFromPath(path.join(ROOT, 'assets/fonts/BeVietnamPro-Black.ttf'), 'BV');
   const p = thumbInput(project), { background } = await projectMedia(project), images = {};
   if (p.images.main) images.main = await loadImage(path.join(projectDir(project.id), 'assets', p.images.main.file));
